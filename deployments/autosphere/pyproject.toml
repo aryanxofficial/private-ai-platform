@@ -3,7 +3,7 @@ name = "autosphere"
 version = "0.1.0"
 description = "AutoSphere Motors deployment package for BYON (synthetic demo customer)"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["faker>=30"]
 
 [build-system]
 requires = ["hatchling"]
