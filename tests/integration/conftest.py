@@ -1,0 +1,90 @@
+"""Fixtures for integration tests against the running Compose stack (`make up`)."""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+BASE_URL = os.environ.get("BYON_BASE_URL", "http://localhost:8080")
+REALM = f"{BASE_URL}/auth/realms/byon-dev"
+COMPOSE = shlex.split(
+    os.environ.get("BYON_COMPOSE", "docker compose -f infra/compose/compose.yaml")
+)
+
+
+@pytest.fixture(scope="session")
+def http() -> httpx.Client:
+    return httpx.Client(base_url=BASE_URL, timeout=15, trust_env=False)
+
+
+@pytest.fixture(scope="session")
+def dev_users() -> dict[str, str]:
+    return dict(json.loads((ROOT / "var/keycloak/users.json").read_text()))
+
+
+def secret(name: str) -> str:
+    return (ROOT / "var/secrets" / name).read_text().strip()
+
+
+def compose_exec(
+    service: str, *cmd: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    env_args = [arg for k, v in (env or {}).items() for arg in ("-e", f"{k}={v}")]
+    return subprocess.run(  # noqa: S603 - fixed argv, test-only
+        [*COMPOSE, "exec", "-T", *env_args, service, *cmd],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@pytest.fixture(scope="session")
+def psql() -> Callable[..., subprocess.CompletedProcess[str]]:
+    """Run SQL inside the postgres container as a given role, over TCP with its password."""
+
+    def run(role: str, password_secret: str, db: str, sql: str) -> subprocess.CompletedProcess[str]:
+        return compose_exec(
+            "postgres",
+            "psql",
+            "-h",
+            "127.0.0.1",
+            "-U",
+            role,
+            "-d",
+            db,
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-tA",
+            "-c",
+            sql,
+            env={"PGPASSWORD": secret(password_secret)},
+        )
+
+    return run
+
+
+@pytest.fixture(scope="session")
+def token_for(http: httpx.Client, dev_users: dict[str, str]) -> Callable[[str], dict[str, object]]:
+    def get(username: str, client_id: str = "byon-e2e") -> dict[str, object]:
+        resp = http.post(
+            f"{REALM}/protocol/openid-connect/token",
+            data={
+                "grant_type": "password",
+                "client_id": client_id,
+                "username": username,
+                "password": dev_users[username],
+            },
+        )
+        return {"status": resp.status_code, **resp.json()}
+
+    return get

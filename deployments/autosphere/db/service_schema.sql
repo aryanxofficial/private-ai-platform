@@ -22,7 +22,7 @@ CREATE TABLE service.repair_line (
     line_id        text PRIMARY KEY,
     appointment_id text NOT NULL REFERENCES service.appointment,
     description    text NOT NULL,
-    part_number    text NOT NULL,
+    part_number    text,          -- empty when no part was used
     labour_hours   numeric(4, 1) NOT NULL,
     cost_inr       integer NOT NULL
 );

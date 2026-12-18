@@ -1,0 +1,147 @@
+# BYON local stack (architecture §8.2). Start with `make up` from the repo root.
+# Ollama is NOT here: it runs natively on the macOS host for Metal GPU access (ADR 0002).
+name: byon
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+networks:
+  edge: {}                 # normal bridge: only the gateway is attached
+  core:
+    internal: true         # no route outside Docker
+  autosphere:
+    internal: true
+
+volumes:
+  pgdata: {}
+
+secrets:
+  postgres_superuser_password: { file: ../../var/secrets/postgres_superuser_password }
+  byon_migrator_db_password: { file: ../../var/secrets/byon_migrator_db_password }
+  byon_app_db_password: { file: ../../var/secrets/byon_app_db_password }
+  byon_biz_ro_db_password: { file: ../../var/secrets/byon_biz_ro_db_password }
+  autosphere_service_db_password: { file: ../../var/secrets/autosphere_service_db_password }
+  keycloak_admin_password: { file: ../../var/secrets/keycloak_admin_password }
+
+services:
+  gateway:
+    <<: *hardening
+    image: caddy:2.11
+    networks: [edge, core]
+    ports:
+      - "127.0.0.1:8080:8080"   # the only published port; loopback only (D16)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./gateway/web:/srv/web:ro
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs: [/data, /config]
+    mem_limit: 128m
+    depends_on:
+      api: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+
+  api:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: core/Dockerfile
+    image: byon/api:dev
+    networks: [core]
+    environment:
+      BYON_ENV: dev
+      BYON_PLATFORM_DB_HOST: postgres
+      BYON_PLATFORM_DB_PASSWORD_FILE: /run/secrets/byon_app_db_password
+      BYON_OIDC_ISSUER: http://localhost:8080/auth/realms/byon-dev
+      BYON_OIDC_INTERNAL_BASE_URL: http://keycloak:8080/auth/realms/byon-dev
+      BYON_OIDC_JWKS_URL: http://keycloak:8080/auth/realms/byon-dev/protocol/openid-connect/certs
+      BYON_OLLAMA_BASE_URL: http://gateway:11434
+    secrets: [byon_app_db_password]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    <<: *hardening
+    image: pgvector/pgvector:0.8.1-pg17
+    networks: [core, autosphere]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
+    command:
+      - postgres
+      # Redaction (architecture §6.10): no statement text or bind values in DB logs.
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
+      - -c
+      - log_min_duration_statement=-1
+      # Error DETAIL/CONTEXT lines can quote row values ("Failing row contains ..."):
+      # terse keeps only the error message itself.
+      - -c
+      - log_error_verbosity=terse
+    secrets:
+      - postgres_superuser_password
+      - byon_migrator_db_password
+      - byon_app_db_password
+      - byon_biz_ro_db_password
+      - autosphere_service_db_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+      - ../../deployments/autosphere/db:/autosphere-db:ro
+      - ../../var/seed:/seed:ro
+    healthcheck:
+      # TCP check on purpose (during initdb the server listens only on the socket), plus
+      # the marker written by the last init script: a failed init never turns healthy.
+      test: ["CMD-SHELL", "test -f /var/lib/postgresql/data/byon-init-complete && pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+
+  keycloak:
+    <<: *hardening
+    image: keycloak/keycloak:26.5
+    networks: [core]
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >-
+        export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/keycloak_admin_password)" &&
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      # Pin the public URL so tokens always carry this issuer, whichever network
+      # the request came from (architecture §6.2).
+      KC_HOSTNAME: http://localhost:8080/auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+    secrets: [keycloak_admin_password]
+    volumes:
+      # Dev-file store, no volume: the realm is re-imported when the container is recreated.
+      - ../../var/keycloak/byon-dev-realm.json:/opt/keycloak/data/import/byon-dev-realm.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /auth/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    mem_limit: 1g

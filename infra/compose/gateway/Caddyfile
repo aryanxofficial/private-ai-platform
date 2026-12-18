@@ -1,0 +1,90 @@
+# BYON gateway: the single ingress and the single controlled egress (architecture §6.9).
+{
+	admin off
+	auto_https off
+	servers {
+		# No proxies sit in front of the gateway; ignore client-supplied forwarding headers.
+		trusted_proxies static 127.0.0.1/32
+	}
+}
+
+# Access logs record method, URI path, status and latency only: no headers, and the
+# query string is masked because it can carry user content or OAuth codes (§6.10).
+(redacted_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				resp_headers delete
+				request>uri regexp \?.*$ ?[redacted]
+			}
+		}
+	}
+}
+
+# --- Ingress: browser -> platform (published on 127.0.0.1:8080 only) ---------------
+:8080 {
+	import redacted_log
+	request_body {
+		max_size 5MB
+	}
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+	}
+
+	handle_path /api/* {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /auth/* {
+		reverse_proxy keycloak:8080
+	}
+
+	handle {
+		root * /srv/web
+		file_server
+	}
+}
+
+# --- Egress: platform -> host Ollama (not published; reachable on the core network) --
+# Only inference and read-only metadata endpoints pass. Model management endpoints
+# (/api/pull, /api/push, /api/create, /api/copy, /api/delete) and everything else are
+# refused, so the platform cannot download, upload or alter models.
+:11434 {
+	import redacted_log
+	request_body {
+		max_size 2MB
+	}
+
+	@inference {
+		method POST
+		path /api/chat /api/embed /api/show
+	}
+	@metadata {
+		method GET
+		path /api/version /api/tags
+	}
+
+	handle @inference {
+		reverse_proxy host.docker.internal:11434 {
+			header_up Host localhost:11434
+			flush_interval -1
+		}
+	}
+	handle @metadata {
+		reverse_proxy host.docker.internal:11434 {
+			header_up Host localhost:11434
+		}
+	}
+	handle {
+		respond "forbidden by BYON gateway egress policy" 403
+	}
+}
