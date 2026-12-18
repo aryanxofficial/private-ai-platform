@@ -190,6 +190,7 @@ flowchart LR
 | `audit` | Append-only audit events, **redacted by default** (§6.10). Optional payload retention with expiry. Structured JSON logs follow the same redaction rules. Request correlation IDs. Tamper-evident hash chain (M5). | `audit_event`, `audit_payload` (opt-in only) | Be bypassed (every policy decision and tool execution emits an event); write raw prompt, response or retrieved text unless retention is explicitly enabled |
 | `config` | Load and validate the deployment package at startup (fail fast). Settings come from env and secret files. | Deployment schema | Hold secrets in YAML |
 | `storage` | DB engines/sessions per role (platform rw, business ro). Alembic migrations for the platform DB. | Connection management | Expose a business-DB connection with write privileges |
+| `domain` | Shared value types used across modules (e.g. `Principal`, health-check results). Added in M0 so `identity` and `policy` can share types without depending on each other | Type definitions only | Depend on any other `byon` module |
 
 ### 3.2 Dependency rules (enforced by import-linter)
 
@@ -211,6 +212,8 @@ flowchart TD
   knowledge --> storage
   tools --> storage
   audit --> storage
+  storage --> domain
+  domain
   config
   deployments["deployments/autosphere (config, data, demo services)"] -. "loaded at runtime, never imported by core" .-> config
 ```

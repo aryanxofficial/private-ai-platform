@@ -1,0 +1,62 @@
+# Workspace root (virtual): holds shared tooling config. Members are installable packages.
+[tool.uv.workspace]
+members = ["core", "deployments/autosphere", "benchmarks"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.17",
+    "mypy>=1.13",
+    "import-linter>=2.1",
+    "pre-commit>=4.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["var"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "ASYNC", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106", "S108"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["core/src", "deployments/autosphere/src", "benchmarks/src"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["core/tests", "deployments/autosphere/tests", "benchmarks/tests", "tests"]
+markers = ["integration: needs the running Compose stack (make up)"]
+addopts = "-m 'not integration' --import-mode=importlib"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]
+
+# Module boundaries of the core (architecture §3.2). Checked in CI with `lint-imports`.
+[tool.importlinter]
+root_packages = ["byon", "autosphere", "byon_bench"]
+
+[[tool.importlinter.contracts]]
+name = "Core layering"
+type = "layers"
+layers = [
+    "byon.api",
+    "byon.orchestrator",
+    "byon.tools | byon.knowledge",
+    "byon.identity | byon.policy | byon.llm",
+    "byon.audit",
+    "byon.storage",
+    "byon.domain",
+    "byon.config",
+]
+
+[[tool.importlinter.contracts]]
+name = "Core never imports deployment packages or tooling"
+type = "forbidden"
+source_modules = ["byon"]
+forbidden_modules = ["autosphere", "byon_bench"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["byon", "autosphere", "byon_bench"]
