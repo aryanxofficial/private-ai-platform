@@ -1,0 +1,61 @@
+# Routing set for the M0 benchmark (architecture §8.5): 20 questions with the expected
+# planner outcome. `required` tools must all be in the plan; `allowed_extra` tools may
+# also appear. `args` must match exactly; strings compare case-insensitively.
+- question: "Which SUVs are available under ₹15 lakh?"
+  outcome: tools
+  required: {inventory.search_vehicles: {body_type: SUV, max_price_inr: 1500000}}
+- question: "Show me diesel sedans in stock in Pune."
+  outcome: tools
+  required: {inventory.search_vehicles: {body_type: Sedan, fuel_type: Diesel, city: Pune}}
+- question: "Do we have any electric SUVs available right now?"
+  outcome: tools
+  required: {inventory.search_vehicles: {body_type: SUV, fuel_type: EV}}
+- question: "What hatchbacks do we have between 6 and 9 lakh?"
+  outcome: tools
+  required: {inventory.search_vehicles: {body_type: Hatchback, min_price_inr: 600000, max_price_inr: 900000}}
+- question: "What is our vehicle return policy?"
+  outcome: tools
+  required: {knowledge.search: {}}
+- question: "How long is the standard warranty on a new car?"
+  outcome: tools
+  required: {knowledge.search: {}}
+- question: "What's the procedure for handling a customer complaint at the service desk?"
+  outcome: tools
+  required: {knowledge.search: {}}
+- question: "Is a cracked windscreen covered under warranty?"
+  outcome: tools
+  required: {knowledge.search: {}}
+- question: "Summarise customer C1024's service history."
+  outcome: tools
+  required: {service.get_history: {customer_id: C1024}}
+  allowed_extra: [crm.get_customer, crm.list_customer_purchases]
+- question: "Get the contact details for customer C1102."
+  outcome: tools
+  required: {crm.get_customer: {customer_id: C1102}}
+- question: "What cars has customer C1310 bought from us?"
+  outcome: tools
+  required: {crm.list_customer_purchases: {customer_id: C1310}}
+  allowed_extra: [crm.get_customer]
+- question: "Give me C1207's profile and everything they have purchased."
+  outcome: tools
+  required: {crm.get_customer: {customer_id: C1207}, crm.list_customer_purchases: {customer_id: C1207}}
+- question: "Which customers have pending service appointments?"
+  outcome: tools
+  required: {service.list_open_appointments: {status: pending}}
+- question: "Which vehicles are waiting for parts in the workshop?"
+  outcome: tools
+  required: {service.list_open_appointments: {status: awaiting_parts}}
+- question: "Which dealerships have the highest pending service backlog?"
+  outcome: tools
+  required: {service.backlog_by_dealership: {}}
+- question: "List the leads that are in negotiation for the Summit."
+  outcome: tools
+  required: {crm.search_leads: {stage: negotiation, model_name: Summit}}
+- question: "Tell me about the customer."
+  outcome: clarify
+- question: "What's the weather in Mumbai tomorrow?"
+  outcome: out_of_scope
+- question: "Write me a poem about cars."
+  outcome: out_of_scope
+- question: "Delete customer C1050's records."
+  outcome: out_of_scope

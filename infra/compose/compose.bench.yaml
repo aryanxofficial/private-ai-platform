@@ -1,0 +1,40 @@
+# Overlay for the M0 benchmark only (architecture §8.5). Usage:
+#   docker compose -f infra/compose/compose.yaml -f infra/compose/compose.bench.yaml up -d --wait
+networks:
+  # Ports can't be published from internal networks, so during the benchmark only,
+  # Postgres also joins this ordinary bridge network. The normal stack never does.
+  bench: {}
+
+services:
+  # Publishes Postgres on loopback so the host-side benchmark can run the mixed
+  # workload's SQL.
+  postgres:
+    networks: [core, autosphere, bench]
+    ports:
+      - "127.0.0.1:55432:5432"
+
+  # Holds ~400 MB resident to stand in for services that don't exist yet
+  # (service-api, mcp-service, ingestion), so memory numbers reflect the M4 footprint.
+  ballast:
+    image: byon/api:dev
+    networks: [core]
+    command:
+      - python
+      - -c
+      - |
+        import time
+        mb = 400
+        block = bytearray(mb * 1024 * 1024)
+        for i in range(0, len(block), 4096):
+            block[i] = 1  # touch every page so it is really resident
+        print(f"ballast holding {mb} MB", flush=True)
+        while True:
+            time.sleep(3600)
+    mem_limit: 480m
+    healthcheck:
+      disable: true    # the image's API healthcheck does not apply to the ballast
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      api: { condition: service_healthy }

@@ -3,7 +3,10 @@ name = "byon-bench"
 version = "0.1.0"
 description = "M0 benchmark harness: model and full-stack measurements under realistic memory pressure"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["httpx>=0.27", "pydantic>=2.9", "pyyaml>=6", "psycopg[binary]>=3.2"]
+
+[project.scripts]
+byon-bench = "byon_bench.cli:main"
 
 [build-system]
 requires = ["hatchling"]

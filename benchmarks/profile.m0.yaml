@@ -1,0 +1,51 @@
+# M0 benchmark profile (architecture §8.5). Run on the MacBook, under the load profile
+# below, with the bench stack up: see docs/runbook/m0-benchmark.md.
+ollama_url: http://127.0.0.1:11434
+
+# Candidate chat models (8B class at Q4_K_M, plus the 4B fallback). Check that the tags
+# exist in your Ollama library first; `byon-bench check` reports any that aren't pulled.
+chat_models:
+  - name: qwen3:8b
+    think: false        # Qwen3 is a thinking model; reasoning off for planner latency
+  - name: llama3.1:8b
+  - name: qwen3:4b
+    think: false
+
+embed_models:
+  - nomic-embed-text    # default (D14); used by the mixed workload
+  - embeddinggemma
+
+num_ctx: 8192
+temperature: 0
+
+# Each workload is sustained for this long per model, to expose fanless throttling.
+minutes:
+  planning: 15
+  synthesis: 15
+  mixed: 15
+  embedding: 15
+quick_minutes: 1
+warmup_minutes: 2
+sample_interval_s: 5
+
+database:
+  host: 127.0.0.1
+  port: 55432           # published on loopback by compose.bench.yaml only
+  dbname: autosphere_biz
+  user: byon_biz_ro
+  password_file: var/secrets/byon_biz_ro_db_password
+
+# Recorded in the report. Edit to describe what was actually open during the run.
+load_profile:
+  container_runtime: OrbStack (VM memory limit recorded in env.json)
+  stack: postgres + keycloak + gateway + api + 400 MB ballast (future services)
+  browser: Chrome/Safari with ~10 tabs, including the app UI and a docs site
+  ide: VS Code (or Cursor) open on this repository
+  power: plugged in
+
+criteria:
+  min_valid_plan_rate: 0.90
+  min_correct_tool_rate: 0.85
+  max_synthesis_ttft_p50_s: 6.0
+  min_gen_tok_s_after_soak: 12.0
+  max_swap_growth_mb: 256

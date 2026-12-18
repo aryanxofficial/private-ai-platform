@@ -6,9 +6,45 @@ The MVP is demonstrated with **AutoSphere Motors**, a fictional automotive compa
 
 > **Status:** Milestone 0 (foundations and model benchmark) is in progress. Nothing here is production-ready, and performance numbers are estimates until the M0 benchmark report is published.
 
+## Quick start (macOS)
+
+Prerequisites: [OrbStack](https://orbstack.dev) (or Docker Desktop), `uv`, `make`. Ollama runs natively on the host ([ADR 0002](docs/adr/0002-ollama-runs-natively-on-the-macos-host.md)) and isn't needed to start the stack.
+
+```bash
+make bootstrap   # generates ./var: local secrets, Keycloak realm with dev users, synthetic data
+```
+
+```bash
+make up          # builds and starts postgres, keycloak, api and gateway; waits until healthy
+```
+
+Then open http://localhost:8080. Useful commands:
+
+| Command | What it does |
+|---------|--------------|
+| `make test` | Unit tests (no stack needed) |
+| `make test-integration` | Integration tests against the running stack |
+| `make lint` | ruff, mypy (strict) and import-boundary contracts |
+| `make down` / `make reset` | Stop the stack / stop it and delete the database volume |
+| `make bench-up`, `make bench` | M0 benchmark; see the [runbook](docs/runbook/m0-benchmark.md) |
+
+Dev user passwords are printed once by `make bootstrap` and stored in `var/keycloak/users.json` (gitignored).
+
+## Repository layout
+
+```
+core/                    reusable platform (Python package `byon`); never imports deployments/
+deployments/autosphere/  demo customer: schemas, synthetic data generator, Keycloak realm template
+benchmarks/              M0 benchmark harness (`byon-bench`)
+infra/compose/           Compose stack, gateway config, Postgres init scripts
+tests/integration/       tests against the running stack
+docs/                    architecture, ADRs, runbooks, benchmark reports
+```
+
 ## Documents
 - [Architecture (approved baseline)](docs/architecture/architecture.md)
 - [Architecture Decision Records](docs/adr/README.md)
+- [M0 benchmark runbook](docs/runbook/m0-benchmark.md)
 
 ## Roadmap
 

@@ -40,3 +40,26 @@ test-integration:  ## integration tests against the running stack (make up first
 	uv run pytest -m integration tests/integration
 
 check: lint test
+
+# --- M0 benchmark (run on the Mac; see docs/runbook/m0-benchmark.md) ---------------
+BENCH_COMPOSE ?= docker compose -f infra/compose/compose.yaml -f infra/compose/compose.bench.yaml $(COMPOSE_EXTRA)
+BENCH_PROFILE ?= benchmarks/profile.m0.yaml
+# Keep the Mac awake during long runs (no-op where caffeinate doesn't exist).
+CAFFEINATE := $(shell command -v caffeinate >/dev/null 2>&1 && echo "caffeinate -i")
+
+.PHONY: bench-up bench-down bench-check bench-quick bench
+
+bench-up:          ## full stack + 400 MB ballast + Postgres on 127.0.0.1:55432
+	$(BENCH_COMPOSE) up -d --build --wait
+
+bench-down:
+	$(BENCH_COMPOSE) down
+
+bench-check:       ## verify Ollama, models, Postgres and the ballast before a long run
+	uv run byon-bench check --profile $(BENCH_PROFILE)
+
+bench-quick:       ## 1 minute per workload: harness smoke test, not a result
+	$(CAFFEINATE) uv run byon-bench run --profile $(BENCH_PROFILE) --quick
+
+bench:             ## full protocol: about 3 hours, unattended
+	$(CAFFEINATE) uv run byon-bench run --profile $(BENCH_PROFILE)
