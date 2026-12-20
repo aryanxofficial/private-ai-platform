@@ -293,3 +293,20 @@ def test_gateway_logs_redact_query_strings_and_headers() -> None:
     )
     assert "GW-QS-CANARY" not in out.stdout
     assert "GW-HDR-CANARY" not in out.stdout
+
+
+def test_spa_is_served_with_strict_csp(http: httpx.Client) -> None:
+    root = http.get("/")
+    assert root.status_code == 200
+    assert '<div id="root">' in root.text
+    csp = root.headers["Content-Security-Policy"]
+    for directive in (
+        "default-src 'self'",
+        "img-src 'self' data:",
+        "connect-src 'self'",
+        "frame-ancestors 'none'",
+    ):
+        assert directive in csp
+    assert root.headers["Cache-Control"] == "no-store"
+    # Client-side routes such as the OIDC callback fall back to the SPA.
+    assert '<div id="root">' in http.get("/callback").text

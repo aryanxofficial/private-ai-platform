@@ -7,3 +7,5 @@ var
 **/.pytest_cache
 node_modules
 docs
+web/node_modules
+web/dist

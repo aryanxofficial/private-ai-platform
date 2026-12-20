@@ -28,15 +28,15 @@ secrets:
 services:
   gateway:
     <<: *hardening
-    image: caddy:2.11
+    build:
+      context: ../..
+      dockerfile: infra/compose/gateway/Dockerfile
+    image: byon/gateway:dev
     networks: [edge, core]
     ports:
       - "127.0.0.1:8080:8080"   # the only published port; loopback only (D16)
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    volumes:
-      - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./gateway/web:/srv/web:ro
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     read_only: true

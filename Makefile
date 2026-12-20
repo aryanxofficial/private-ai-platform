@@ -1,7 +1,7 @@
 # BYON developer commands. Run from the repository root.
 COMPOSE ?= docker compose -f infra/compose/compose.yaml $(COMPOSE_EXTRA)
 
-.PHONY: help sync bootstrap up down reset ps logs lint test test-integration check
+.PHONY: help sync bootstrap up down reset ps logs lint test test-integration test-e2e web-check check
 
 help:
 	@echo "sync | bootstrap | up | down | reset | ps | logs | lint | test | test-integration | check"
@@ -38,6 +38,12 @@ test:              ## unit tests (no stack needed)
 
 test-integration:  ## integration tests against the running stack (make up first)
 	uv run pytest -m integration tests/integration
+
+test-e2e:          ## browser login + data tool, against the running stack (Playwright)
+	cd tests/e2e && npm install --no-audit --no-fund && npx playwright install chromium && node login.cjs
+
+web-check:         ## typecheck, unit-test and build the web UI
+	cd web && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build
 
 check: lint test
 

@@ -61,8 +61,14 @@
 		reverse_proxy keycloak:8080
 	}
 
+	# The SPA. Strict CSP: only our own scripts, styles and API; no remote images,
+	# frames or form targets, so injected output has nowhere to send data (§6.7).
 	handle {
 		root * /srv/web
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		@not_asset not path /assets/*
+		header @not_asset Cache-Control "no-store"
+		try_files {path} /index.html
 		file_server
 	}
 }

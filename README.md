@@ -18,13 +18,15 @@ make bootstrap   # generates ./var: local secrets, Keycloak realm with dev users
 make up          # builds and starts postgres, keycloak, api and gateway; waits until healthy
 ```
 
-Then open http://localhost:8080. Useful commands:
+Then open http://localhost:8080 and sign in as one of the dev users. Useful commands:
 
 | Command | What it does |
 |---------|--------------|
 | `make test` | Unit tests (no stack needed) |
 | `make test-integration` | Integration tests against the running stack |
 | `make lint` | ruff, mypy (strict) and import-boundary contracts |
+| `make web-check` | Web UI typecheck, tests and build |
+| `make test-e2e` | Browser login and data-tool check (Playwright) |
 | `make down` / `make reset` | Stop the stack / stop it and delete the database volume |
 | `make bench-up`, `make bench` | M0 benchmark; see the [runbook](docs/runbook/m0-benchmark.md) |
 
@@ -37,7 +39,9 @@ core/                    reusable platform (Python package `byon`); never import
 deployments/autosphere/  demo customer: schemas, synthetic data generator, Keycloak realm template
 benchmarks/              M0 benchmark harness (`byon-bench`)
 infra/compose/           Compose stack, gateway config, Postgres init scripts
+web/                     React + TypeScript UI (PKCE login, chat shell, data tools)
 tests/integration/       tests against the running stack
+tests/e2e/               browser end-to-end check
 docs/                    architecture, ADRs, runbooks, benchmark reports
 ```
 
@@ -50,8 +54,8 @@ docs/                    architecture, ADRs, runbooks, benchmark reports
 
 | Milestone | Scope | Status |
 |-----------|-------|--------|
-| M0 | Foundations, CI, Compose stack, synthetic data, model benchmark | In progress |
-| M1 | Walking skeleton with real login (database question end to end) | Planned |
+| M0 | Foundations, CI, Compose stack, synthetic data, model benchmark | Built; benchmark run on the Mac pending |
+| M1 | Walking skeleton with real login (database question end to end) | In progress: login, policy gate, SQL tools, audit and UI done; orchestrator waits for the model choice |
 | M2 | Document RAG with citations and collection ACLs | Planned |
 | M3 | Fine-grained authorisation (row scopes, column masks) | Planned |
 | M4 | Service Management via REST + MCP, multi-step questions | Planned |
