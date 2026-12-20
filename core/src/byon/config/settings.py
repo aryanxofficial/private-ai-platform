@@ -38,6 +38,9 @@ class Settings(BaseSettings):
 
     env: Literal["dev", "test", "prod"] = "dev"
     deployment_dir: Path = Path("/app/deployment")
+    secrets_dir: Path = Path("/run/secrets")
+    # Direct tool invocation for development and tests; same policy gate as the orchestrator.
+    enable_tool_api: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["json", "console"] = "json"
 

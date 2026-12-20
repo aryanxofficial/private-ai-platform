@@ -23,6 +23,9 @@ from byon.identity.tokens import TokenPolicy, TokenValidator, parse_allowed_clie
 from byon.storage.conversations import Conversation, ConversationStore
 from byon.storage.db import platform_engine
 from byon.storage.users import UserDirectory, sync_roles
+from byon.tools.registry import ToolRegistry
+from byon.tools.service import ToolService
+from byon.tools.sql_executor import SqlExecutor
 
 
 class Users(Protocol):
@@ -46,6 +49,7 @@ class Platform:
     users: Users
     audit: Audit
     conversations: Conversations
+    tools: ToolService
 
 
 PlatformFactory = Callable[[Settings, DeploymentConfig], AbstractAsyncContextManager[Platform]]
@@ -68,15 +72,20 @@ async def build_platform(
 ) -> AsyncIterator[Platform]:
     if settings.audit_hmac_key is None:
         raise RuntimeError("BYON_AUDIT_HMAC_KEY_FILE is required: audit cannot be disabled")
+    registry = ToolRegistry(deployment)  # validates every tool's SQL; fails fast
     engine = platform_engine(settings)
+    executor = SqlExecutor(deployment.connections, settings.secrets_dir)
     try:
         await sync_roles(engine, {n: r.description for n, r in deployment.roles.items()})
+        audit = AuditWriter(engine, settings.audit_hmac_key.get_secret_value().encode())
         async with httpx.AsyncClient(timeout=5.0) as jwks_client:
             yield Platform(
                 tokens=token_validator(settings, deployment, jwks_client),
                 users=UserDirectory(engine),
-                audit=AuditWriter(engine, settings.audit_hmac_key.get_secret_value().encode()),
+                audit=audit,
                 conversations=ConversationStore(engine),
+                tools=ToolService(registry, executor, audit, deployment.roles),
             )
     finally:
+        await executor.close()
         await engine.dispose()

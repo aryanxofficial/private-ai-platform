@@ -39,3 +39,13 @@ def test_every_realm_group_is_mapped() -> None:
     realm = json.loads((PACKAGE / "keycloak/byon-dev-realm.template.json").read_text())
     groups = {f"/{g['name']}/{s['name']}" for g in realm["groups"] for s in g["subGroups"]}
     assert groups == set(load_deployment(PACKAGE).identity.group_roles)
+
+
+def test_tools_pass_the_sql_guard_and_match_permissions() -> None:
+    from byon.tools.registry import ToolRegistry
+
+    cfg = load_deployment(PACKAGE)
+    registry = ToolRegistry(cfg)  # raises if any tool's SQL is unsafe
+    perms = {p for r in cfg.roles.values() for p in r.permissions}
+    for tool in registry:
+        assert tool.required_permission in perms, tool.name

@@ -1,0 +1,29 @@
+tools:
+  - name: orders.search
+    description: Search orders by status and maximum total.
+    source: sql
+    required_permission: orders:read
+    connection: shop
+    params:
+      status: {type: string, enum: [open, shipped]}
+      max_total: {type: integer, minimum: 0}
+      note: {type: string, max_length: 40}
+    sql: |
+      SELECT id, status, total FROM sales.v_orders
+      WHERE (:status IS NULL OR status = :status)
+        AND (:max_total IS NULL OR total <= :max_total)
+        AND (:note IS NULL OR note = :note)
+  - name: orders.for_my_branch
+    description: Orders of the caller's own branch.
+    source: sql
+    required_permission: orders:read
+    connection: shop
+    bound_params:
+      branch: {attribute: branch_id}
+    sql: SELECT id, total FROM sales.v_orders WHERE branch_id = :branch
+  - name: reports.summary
+    description: Summary report for analysts.
+    source: sql
+    required_permission: reports:read
+    connection: shop
+    sql: SELECT count(*) AS n FROM sales.v_orders

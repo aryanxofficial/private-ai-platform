@@ -15,6 +15,7 @@ from byon.api.health import router as health_router
 from byon.api.me import router as me_router
 from byon.api.middleware import RequestContextMiddleware
 from byon.api.platform import PlatformFactory, build_platform
+from byon.api.tools import router as tools_router
 from byon.audit.logging import configure_logging
 from byon.config.deployment import DeploymentConfig, load_deployment
 from byon.config.settings import Settings
@@ -81,4 +82,5 @@ def create_app(
     app.include_router(health_router)
     app.include_router(me_router)
     app.include_router(conversations_router)
+    app.include_router(tools_router)
     return app

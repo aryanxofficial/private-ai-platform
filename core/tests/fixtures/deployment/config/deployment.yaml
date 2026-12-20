@@ -1,2 +1,9 @@
 name: acme
 display_name: ACME test deployment
+connections:
+  shop:
+    host: db.test
+    database: shop
+    user: shop_ro
+    password_secret: shop_ro_password
+    allowed_relations: [sales.v_orders]

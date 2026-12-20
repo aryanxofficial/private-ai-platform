@@ -59,13 +59,14 @@ services:
       BYON_PLATFORM_DB_HOST: postgres
       BYON_PLATFORM_DB_PASSWORD_FILE: /run/secrets/byon_app_db_password
       BYON_AUDIT_HMAC_KEY_FILE: /run/secrets/audit_hmac_key
+      BYON_ENABLE_TOOL_API: "true"   # dev only: direct tool calls through the same policy gate
       BYON_OIDC_ISSUER: http://localhost:8080/auth/realms/byon-dev
       BYON_OIDC_INTERNAL_BASE_URL: http://keycloak:8080/auth/realms/byon-dev
       BYON_OIDC_JWKS_URL: http://keycloak:8080/auth/realms/byon-dev/protocol/openid-connect/certs
       # byon-e2e exists only in the dev realm, for automated tests (architecture §6.2).
       BYON_OIDC_ALLOWED_CLIENTS: byon-web,byon-e2e
       BYON_OLLAMA_BASE_URL: http://gateway:11434
-    secrets: [byon_app_db_password, audit_hmac_key]
+    secrets: [byon_app_db_password, audit_hmac_key, byon_biz_ro_db_password]
     volumes:
       - ../../deployments/autosphere:/app/deployment:ro
     cap_drop: [ALL]

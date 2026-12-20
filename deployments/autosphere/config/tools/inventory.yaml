@@ -1,0 +1,40 @@
+# Inventory tools (M1). Inventory is visible across dealerships to every role holding
+# inventory:read, so these tools need no row scope. CRM tools arrive with row scopes in M3.
+tools:
+  - name: inventory.search_vehicles
+    description: Find vehicles currently in stock, by body type, fuel, price range and city. Prices are ex-showroom in INR.
+    source: sql
+    required_permission: inventory:read
+    connection: autosphere_biz
+    params:
+      body_type: {type: string, enum: [Hatchback, Sedan, SUV, MUV, Pickup]}
+      fuel_type: {type: string, enum: [Petrol, Diesel, EV, Hybrid, CNG]}
+      min_price_inr: {type: integer, minimum: 0, maximum: 100000000}
+      max_price_inr: {type: integer, minimum: 0, maximum: 100000000}
+      city: {type: string, max_length: 60, pattern: "^[A-Za-z .-]+$"}
+    sql: |
+      SELECT model_name, variant_name, body_type, fuel_type, transmission, seating,
+             ex_showroom_price_inr, dealership_id, dealership_name, city, units_available
+      FROM inventory.v_available_stock
+      WHERE (:body_type IS NULL OR body_type = :body_type)
+        AND (:fuel_type IS NULL OR fuel_type = :fuel_type)
+        AND (:min_price_inr IS NULL OR ex_showroom_price_inr >= :min_price_inr)
+        AND (:max_price_inr IS NULL OR ex_showroom_price_inr <= :max_price_inr)
+        AND (:city IS NULL OR lower(city) = lower(:city))
+      ORDER BY ex_showroom_price_inr, model_name, dealership_id
+    max_rows: 50
+
+  - name: inventory.stock_by_dealership
+    description: Count available units per dealership, optionally for one body type.
+    source: sql
+    required_permission: inventory:read
+    connection: autosphere_biz
+    params:
+      body_type: {type: string, enum: [Hatchback, Sedan, SUV, MUV, Pickup]}
+    sql: |
+      SELECT dealership_id, dealership_name, city, sum(units_available) AS units_available
+      FROM inventory.v_available_stock
+      WHERE (:body_type IS NULL OR body_type = :body_type)
+      GROUP BY dealership_id, dealership_name, city
+      ORDER BY units_available DESC, dealership_id
+    max_rows: 20

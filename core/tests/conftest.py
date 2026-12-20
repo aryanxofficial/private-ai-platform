@@ -144,16 +144,40 @@ class FakeConversations:
         return conv if conv and conv.user_id == user_id else None
 
 
+class FakeExecutor:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def run(self, tool: Any, values: dict[str, Any]) -> Any:
+        from byon.tools.sql_executor import QueryResult
+
+        self.calls.append((tool.name, values))
+        return QueryResult(["id"], [[1], [2]], False, 1.5)
+
+
 @pytest.fixture
-def services(idp: IdP) -> Any:
+def fake_audit() -> FakeAudit:
+    return FakeAudit()
+
+
+@pytest.fixture
+def fake_executor() -> FakeExecutor:
+    return FakeExecutor()
+
+
+@pytest.fixture
+def services(idp: IdP, fake_audit: FakeAudit, fake_executor: FakeExecutor) -> Any:
     from contextlib import asynccontextmanager
 
     from byon.api.platform import Platform, token_validator
+    from byon.tools.registry import ToolRegistry
+    from byon.tools.service import ToolService
 
     state: dict[str, Any] = {
         "users": FakeUsers(),
-        "audit": FakeAudit(),
+        "audit": fake_audit,
         "conversations": FakeConversations(),
+        "executor": fake_executor,
     }
 
     @asynccontextmanager
@@ -164,6 +188,9 @@ def services(idp: IdP) -> Any:
                 users=state["users"],
                 audit=state["audit"],
                 conversations=state["conversations"],
+                tools=ToolService(
+                    ToolRegistry(deployment), fake_executor, fake_audit, deployment.roles
+                ),
             )
 
     state["factory"] = factory

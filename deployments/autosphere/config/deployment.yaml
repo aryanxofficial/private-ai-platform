@@ -3,3 +3,20 @@
 name: autosphere
 display_name: AutoSphere Motors
 description: Fictional automotive retailer used to demonstrate BYON.
+
+# Read-only connections for SQL tools (architecture §5.1, §6.4). The password is read
+# from the named secret file; allowed_relations is checked against every tool's SQL.
+connections:
+  autosphere_biz:
+    host: postgres
+    port: 5432
+    database: autosphere_biz
+    user: byon_biz_ro
+    password_secret: byon_biz_ro_db_password
+    allowed_relations:
+      - inventory.v_available_stock
+      - org.v_dealerships
+      - crm.v_customer_profile
+      - crm.v_customer_purchases
+      - crm.v_customer_preferences
+      - crm.v_leads
