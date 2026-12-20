@@ -1,4 +1,4 @@
-"""Readiness check for the platform database."""
+"""Readiness check for the platform database: reachable, and schema at the expected revision."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import psycopg
 
 from byon.config.settings import Settings
 from byon.domain.health import CheckResult, CheckStatus
+from byon.storage.migrations import HEAD_REVISION
 
 
 async def check_platform_db(settings: Settings) -> CheckResult:
@@ -23,8 +24,10 @@ async def check_platform_db(settings: Settings) -> CheckResult:
         return CheckResult("platform_db", CheckStatus.ERROR, reason="unreachable_or_auth_failed")
     try:
         async with conn, conn.cursor() as cur:
-            await cur.execute("SELECT 1")
-            await cur.fetchone()
+            await cur.execute("SELECT version_num FROM alembic_version")
+            row = await cur.fetchone()
     except psycopg.Error:
-        return CheckResult("platform_db", CheckStatus.ERROR, reason="query_failed")
+        return CheckResult("platform_db", CheckStatus.ERROR, reason="schema_missing")
+    if row is None or row[0] != HEAD_REVISION:
+        return CheckResult("platform_db", CheckStatus.ERROR, reason="schema_outdated")
     return CheckResult("platform_db", CheckStatus.OK)

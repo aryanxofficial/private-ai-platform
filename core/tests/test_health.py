@@ -5,8 +5,6 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from byon.api.app import create_app
-from byon.config.settings import Settings
 from byon.domain.health import CheckResult, CheckStatus
 
 
@@ -19,11 +17,11 @@ def _check(name: str, status: CheckStatus, *, required: bool = True):
 
 
 @pytest.fixture
-def make_client() -> Iterator:
+def make_client(app_client) -> Iterator:
     clients: list[TestClient] = []
 
     def factory(*checks):
-        client = TestClient(create_app(Settings(), readiness_checks=list(checks)))
+        client = app_client(readiness_checks=list(checks))
         client.__enter__()
         clients.append(client)
         return client
@@ -69,16 +67,17 @@ def test_readyz_not_ready_when_required_fails(make_client) -> None:
     assert resp.json()["status"] == "not_ready"
 
 
-def test_readyz_times_out_slow_check(make_client) -> None:
+def test_readyz_times_out_slow_check(app_client, monkeypatch) -> None:
     import asyncio
+
+    monkeypatch.setenv("BYON_READINESS_TIMEOUT_S", "0.05")
 
     async def slow() -> CheckResult:
         await asyncio.sleep(5)
         return CheckResult("slow", CheckStatus.OK)
 
     slow.check_name = "slow"
-    client = TestClient(create_app(Settings(readiness_timeout_s=0.05), readiness_checks=[slow]))
-    with client:
+    with app_client(readiness_checks=[slow]) as client:
         resp = client.get("/readyz")
     assert resp.status_code == 503
     assert resp.json()["checks"]["slow"]["reason"] == "timeout"

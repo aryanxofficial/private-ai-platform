@@ -23,6 +23,7 @@ secrets:
   byon_biz_ro_db_password: { file: ../../var/secrets/byon_biz_ro_db_password }
   autosphere_service_db_password: { file: ../../var/secrets/autosphere_service_db_password }
   keycloak_admin_password: { file: ../../var/secrets/keycloak_admin_password }
+  audit_hmac_key: { file: ../../var/secrets/audit_hmac_key }
 
 services:
   gateway:
@@ -57,19 +58,40 @@ services:
       BYON_DEPLOYMENT_DIR: /app/deployment
       BYON_PLATFORM_DB_HOST: postgres
       BYON_PLATFORM_DB_PASSWORD_FILE: /run/secrets/byon_app_db_password
+      BYON_AUDIT_HMAC_KEY_FILE: /run/secrets/audit_hmac_key
       BYON_OIDC_ISSUER: http://localhost:8080/auth/realms/byon-dev
       BYON_OIDC_INTERNAL_BASE_URL: http://keycloak:8080/auth/realms/byon-dev
       BYON_OIDC_JWKS_URL: http://keycloak:8080/auth/realms/byon-dev/protocol/openid-connect/certs
       # byon-e2e exists only in the dev realm, for automated tests (architecture §6.2).
       BYON_OIDC_ALLOWED_CLIENTS: byon-web,byon-e2e
       BYON_OLLAMA_BASE_URL: http://gateway:11434
-    secrets: [byon_app_db_password]
+    secrets: [byon_app_db_password, audit_hmac_key]
     volumes:
       - ../../deployments/autosphere:/app/deployment:ro
     cap_drop: [ALL]
     read_only: true
     tmpfs: [/tmp]
     mem_limit: 512m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # One-shot: applies platform schema migrations as byon_migrator, then exits.
+  # The API never holds the migrator's credentials.
+  migrate:
+    image: byon/api:dev
+    build:
+      context: ../..
+      dockerfile: core/Dockerfile
+    networks: [core]
+    command: ["python", "-m", "byon.storage.migrate"]
+    environment:
+      BYON_PLATFORM_DB_HOST: postgres
+      BYON_MIGRATOR_DB_PASSWORD_FILE: /run/secrets/byon_migrator_db_password
+    secrets: [byon_migrator_db_password]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    restart: "no"
     depends_on:
       postgres: { condition: service_healthy }
 

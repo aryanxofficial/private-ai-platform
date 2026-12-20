@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     platform_db_user: str = "byon_app"
     platform_db_password: SecretStr | None = None
     platform_db_password_file: Path | None = None
+    # Schema migrations run as a separate, more privileged role (one-shot container).
+    migrator_db_user: str = "byon_migrator"
+    migrator_db_password: SecretStr | None = None
+    migrator_db_password_file: Path | None = None
+
+    # Key for keyed hashes of prompt/response content in the audit log (§6.10).
+    audit_hmac_key: SecretStr | None = None
+    audit_hmac_key_file: Path | None = None
 
     # Identity provider. The issuer is the *public* URL that appears in tokens; the
     # API reaches the IdP on the internal network, so key and discovery URLs are
@@ -67,8 +75,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _resolve_secret_files(self) -> Settings:
-        if self.platform_db_password is None and self.platform_db_password_file is not None:
-            self.platform_db_password = read_secret_file(
-                "BYON_PLATFORM_DB_PASSWORD_FILE", self.platform_db_password_file
-            )
+        for field in ("platform_db_password", "migrator_db_password", "audit_hmac_key"):
+            path = getattr(self, f"{field}_file")
+            if getattr(self, field) is None and path is not None:
+                setattr(self, field, read_secret_file(f"BYON_{field.upper()}_FILE", path))
         return self

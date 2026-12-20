@@ -98,3 +98,87 @@ def make_validator(idp: IdP) -> Callable[..., Any]:
         return TokenValidator(policy, jwks, load_deployment(FIXTURE_DEPLOYMENT).identity)
 
     return make
+
+
+# --- in-memory platform services ------------------------------------------------------
+
+TEST_AUDIT_KEY = b"k" * 32
+
+
+class FakeUsers:
+    def __init__(self) -> None:
+        self.ids: dict[str, uuid.UUID] = {}
+
+    async def ensure(self, subject: str, username: str) -> uuid.UUID:
+        return self.ids.setdefault(subject, uuid.uuid4())
+
+
+class FakeAudit:
+    """Runs the real redaction (build_row) so tests catch content in audit details."""
+
+    def __init__(self) -> None:
+        self.rows: list[dict[str, Any]] = []
+
+    async def record(self, *events: Any) -> None:
+        from byon.audit.events import build_row
+
+        self.rows.extend(build_row(e, TEST_AUDIT_KEY) for e in events)
+
+
+class FakeConversations:
+    def __init__(self) -> None:
+        self.items: dict[uuid.UUID, Any] = {}
+
+    async def create(self, user_id: uuid.UUID) -> Any:
+        from datetime import UTC, datetime
+
+        from byon.storage.conversations import Conversation
+
+        now = datetime.now(UTC)
+        conv = Conversation(uuid.uuid4(), user_id, now, now, 0)
+        self.items[conv.id] = conv
+        return conv
+
+    async def get_owned(self, conversation_id: uuid.UUID, user_id: uuid.UUID) -> Any:
+        conv = self.items.get(conversation_id)
+        return conv if conv and conv.user_id == user_id else None
+
+
+@pytest.fixture
+def services(idp: IdP) -> Any:
+    from contextlib import asynccontextmanager
+
+    from byon.api.platform import Platform, token_validator
+
+    state: dict[str, Any] = {
+        "users": FakeUsers(),
+        "audit": FakeAudit(),
+        "conversations": FakeConversations(),
+    }
+
+    @asynccontextmanager
+    async def factory(settings: Any, deployment: Any) -> Any:
+        async with httpx.AsyncClient(transport=idp.transport) as client:
+            yield Platform(
+                tokens=token_validator(settings, deployment, client),
+                users=state["users"],
+                audit=state["audit"],
+                conversations=state["conversations"],
+            )
+
+    state["factory"] = factory
+    return state
+
+
+@pytest.fixture
+def app_client(services: Any) -> Any:
+    from fastapi.testclient import TestClient
+
+    from byon.api.app import create_app
+    from byon.config.settings import Settings
+
+    def make(**kwargs: Any) -> TestClient:
+        kwargs.setdefault("readiness_checks", [])
+        return TestClient(create_app(Settings(), platform_factory=services["factory"], **kwargs))
+
+    return make

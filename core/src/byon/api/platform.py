@@ -1,0 +1,82 @@
+"""Runtime services the routes depend on, built once per app.
+
+Tests substitute fakes through ``create_app(platform_factory=...)``; production builds the
+real ones from settings. Keeping construction here keeps the routes free of wiring.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass
+from typing import Protocol
+
+import httpx
+
+from byon.audit.events import AuditEvent
+from byon.audit.writer import AuditWriter
+from byon.config.deployment import DeploymentConfig
+from byon.config.settings import Settings
+from byon.identity.jwks import JwksCache
+from byon.identity.tokens import TokenPolicy, TokenValidator, parse_allowed_clients
+from byon.storage.conversations import Conversation, ConversationStore
+from byon.storage.db import platform_engine
+from byon.storage.users import UserDirectory, sync_roles
+
+
+class Users(Protocol):
+    async def ensure(self, subject: str, username: str) -> uuid.UUID: ...
+
+
+class Audit(Protocol):
+    async def record(self, *events: AuditEvent) -> None: ...
+
+
+class Conversations(Protocol):
+    async def create(self, user_id: uuid.UUID) -> Conversation: ...
+    async def get_owned(
+        self, conversation_id: uuid.UUID, user_id: uuid.UUID
+    ) -> Conversation | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Platform:
+    tokens: TokenValidator
+    users: Users
+    audit: Audit
+    conversations: Conversations
+
+
+PlatformFactory = Callable[[Settings, DeploymentConfig], AbstractAsyncContextManager[Platform]]
+
+
+def token_validator(
+    settings: Settings, deployment: DeploymentConfig, client: httpx.AsyncClient
+) -> TokenValidator:
+    policy = TokenPolicy(
+        issuer=settings.oidc_issuer,
+        audience=settings.oidc_audience,
+        allowed_clients=parse_allowed_clients(settings.oidc_allowed_clients),
+    )
+    return TokenValidator(policy, JwksCache(settings.oidc_jwks_url, client), deployment.identity)
+
+
+@asynccontextmanager
+async def build_platform(
+    settings: Settings, deployment: DeploymentConfig
+) -> AsyncIterator[Platform]:
+    if settings.audit_hmac_key is None:
+        raise RuntimeError("BYON_AUDIT_HMAC_KEY_FILE is required: audit cannot be disabled")
+    engine = platform_engine(settings)
+    try:
+        await sync_roles(engine, {n: r.description for n, r in deployment.roles.items()})
+        async with httpx.AsyncClient(timeout=5.0) as jwks_client:
+            yield Platform(
+                tokens=token_validator(settings, deployment, jwks_client),
+                users=UserDirectory(engine),
+                audit=AuditWriter(engine, settings.audit_hmac_key.get_secret_value().encode()),
+                conversations=ConversationStore(engine),
+            )
+    finally:
+        await engine.dispose()

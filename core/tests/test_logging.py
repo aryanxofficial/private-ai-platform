@@ -4,11 +4,8 @@ import json
 
 import pytest
 import structlog
-from fastapi.testclient import TestClient
 
-from byon.api.app import create_app
 from byon.audit.logging import REDACTED, configure_logging, redact_content
-from byon.config.settings import Settings
 
 CANARY = "CANARY-PROMPT-7f3a9c"
 
@@ -36,8 +33,8 @@ def test_rendered_logs_never_contain_content(capsys: pytest.CaptureFixture[str])
     assert json.loads(line)["user_id"] == "u1"
 
 
-def test_access_log_omits_query_string(capsys: pytest.CaptureFixture[str]) -> None:
-    with TestClient(create_app(Settings(), readiness_checks=[])) as client:
+def test_access_log_omits_query_string(capsys: pytest.CaptureFixture[str], app_client) -> None:
+    with app_client() as client:
         client.get(f"/healthz?q={CANARY}")
     out = capsys.readouterr().out
     assert "http.request" in out
