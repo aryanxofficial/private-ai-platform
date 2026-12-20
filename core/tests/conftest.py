@@ -1,0 +1,100 @@
+"""Shared fixtures: a generic test deployment and a signed-token factory.
+
+The token factory is a test double for the identity provider. It exists only in the
+test suite; the running application has no path that accepts tokens from it.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+FIXTURE_DEPLOYMENT = Path(__file__).parent / "fixtures" / "deployment"
+ISSUER = "http://localhost:8080/auth/realms/test"
+AUDIENCE = "byon-api"
+KID = "test-key-1"
+
+
+@pytest.fixture(autouse=True)
+def _test_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYON_ENV", "test")
+    monkeypatch.setenv("BYON_DEPLOYMENT_DIR", str(FIXTURE_DEPLOYMENT))
+    monkeypatch.setenv("BYON_OIDC_ISSUER", ISSUER)
+    monkeypatch.setenv("BYON_OIDC_JWKS_URL", "http://idp.test/certs")
+    monkeypatch.setenv("BYON_OIDC_ALLOWED_CLIENTS", "byon-web,byon-e2e")
+
+
+class IdP:
+    """Signs tokens and serves its JWKS through an httpx MockTransport."""
+
+    def __init__(self) -> None:
+        self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        self.other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        jwk = jwt.algorithms.RSAAlgorithm.to_jwk(self.key.public_key(), as_dict=True)
+        self.jwks: dict[str, Any] = {"keys": [{**jwk, "kid": KID, "use": "sig", "alg": "RS256"}]}
+        self.jwks_requests = 0
+        self.transport = httpx.MockTransport(self._handle)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.jwks_requests += 1
+        return httpx.Response(200, json=self.jwks)
+
+    def claims(self, **overrides: Any) -> dict[str, Any]:
+        now = int(time.time())
+        base: dict[str, Any] = {
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "sub": "user-123",
+            "azp": "byon-web",
+            "iat": now,
+            "exp": now + 300,
+            "jti": str(uuid.uuid4()),
+            "preferred_username": "jdoe",
+            "groups": ["/acme/branch-staff"],
+            "branch_id": "B07",
+        }
+        base.update(overrides)
+        return {k: v for k, v in base.items() if v is not None}
+
+    def token(
+        self, *, key: Any = None, kid: str = KID, alg: str = "RS256", **overrides: Any
+    ) -> str:
+        return jwt.encode(
+            self.claims(**overrides), key or self.key, algorithm=alg, headers={"kid": kid}
+        )
+
+
+@pytest.fixture
+def idp() -> IdP:
+    return IdP()
+
+
+@pytest.fixture
+def bearer(idp: IdP) -> Callable[..., dict[str, str]]:
+    def make(**overrides: Any) -> dict[str, str]:
+        return {"Authorization": f"Bearer {idp.token(**overrides)}"}
+
+    return make
+
+
+@pytest.fixture
+def make_validator(idp: IdP) -> Callable[..., Any]:
+    from byon.config.deployment import load_deployment
+    from byon.identity.jwks import JwksCache
+    from byon.identity.tokens import TokenPolicy, TokenValidator
+
+    def make(min_refresh_s: float = 30.0, allowed: frozenset[str] = frozenset({"byon-web"})) -> Any:
+        client = httpx.AsyncClient(transport=idp.transport)
+        policy = TokenPolicy(issuer=ISSUER, audience=AUDIENCE, allowed_clients=allowed)
+        jwks = JwksCache("http://idp.test/certs", client, min_refresh_s=min_refresh_s)
+        return TokenValidator(policy, jwks, load_deployment(FIXTURE_DEPLOYMENT).identity)
+
+    return make

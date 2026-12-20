@@ -6,6 +6,7 @@ import json
 import os
 import shlex
 import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -22,7 +23,22 @@ COMPOSE = shlex.split(
 
 @pytest.fixture(scope="session")
 def http() -> httpx.Client:
-    return httpx.Client(base_url=BASE_URL, timeout=15, trust_env=False)
+    client = httpx.Client(base_url=BASE_URL, timeout=15, trust_env=False)
+    # `compose up --wait` returns when containers are healthy; give the gateway's
+    # routes and Keycloak's realm a moment to answer before the first test.
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        try:
+            if (
+                client.get("/api/healthz").status_code == 200
+                and client.get("/auth/realms/byon-dev/.well-known/openid-configuration").status_code
+                == 200
+            ):
+                break
+        except httpx.TransportError:
+            pass
+        time.sleep(1)
+    return client
 
 
 @pytest.fixture(scope="session")
@@ -80,6 +96,7 @@ def token_for(http: httpx.Client, dev_users: dict[str, str]) -> Callable[[str], 
             f"{REALM}/protocol/openid-connect/token",
             data={
                 "grant_type": "password",
+                "scope": "openid",
                 "client_id": client_id,
                 "username": username,
                 "password": dev_users[username],

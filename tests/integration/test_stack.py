@@ -273,3 +273,23 @@ def test_database_logs_do_not_contain_query_values(psql: Callable[..., Any]) -> 
     )
     assert "permission denied" in out.stdout or "division by zero" in out.stdout
     assert canary not in out.stdout
+
+
+def test_gateway_logs_redact_query_strings_and_headers() -> None:
+    """Proxy error logs carry the full request; they must be redacted like access logs."""
+    probe = (
+        "import urllib.request\n"
+        "req = urllib.request.Request('http://gateway:11434/api/version?q=GW-QS-CANARY',"
+        " headers={'Authorization': 'Bearer GW-HDR-CANARY', 'X-Note': 'GW-HDR-CANARY'})\n"
+        "try:\n    urllib.request.urlopen(req, timeout=5)\nexcept Exception:\n    pass\n"
+    )
+    compose_exec("api", "python", "-c", probe)
+    out = subprocess.run(  # noqa: S603
+        [*COMPOSE, "logs", "--no-color", "gateway"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "GW-QS-CANARY" not in out.stdout
+    assert "GW-HDR-CANARY" not in out.stdout

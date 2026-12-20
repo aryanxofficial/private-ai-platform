@@ -1,0 +1,18 @@
+identity:
+  groups_claim: groups
+  group_roles:
+    /acme/analysts: [analyst]
+    /acme/branch-staff: [branch_staff]
+    /acme/admins: [admin]
+  attributes:
+    branch_id:
+      claim: branch_id
+      pattern: "^B[0-9]{2}$"
+roles:
+  analyst:
+    permissions: [reports:read, knowledge:read:public]
+  branch_staff:
+    scope_attribute: branch_id
+    permissions: [orders:read, knowledge:read:*]
+  admin:
+    permissions: [knowledge:manage, audit:read]

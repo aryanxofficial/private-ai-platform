@@ -23,7 +23,7 @@ def make_client() -> Iterator:
     clients: list[TestClient] = []
 
     def factory(*checks):
-        client = TestClient(create_app(Settings(env="test"), readiness_checks=list(checks)))
+        client = TestClient(create_app(Settings(), readiness_checks=list(checks)))
         client.__enter__()
         clients.append(client)
         return client
@@ -77,9 +77,7 @@ def test_readyz_times_out_slow_check(make_client) -> None:
         return CheckResult("slow", CheckStatus.OK)
 
     slow.check_name = "slow"
-    client = TestClient(
-        create_app(Settings(env="test", readiness_timeout_s=0.05), readiness_checks=[slow])
-    )
+    client = TestClient(create_app(Settings(readiness_timeout_s=0.05), readiness_checks=[slow]))
     with client:
         resp = client.get("/readyz")
     assert resp.status_code == 503

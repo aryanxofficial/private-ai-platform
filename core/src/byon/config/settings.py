@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BYON_", extra="ignore")
 
     env: Literal["dev", "test", "prod"] = "dev"
+    deployment_dir: Path = Path("/app/deployment")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["json", "console"] = "json"
 
@@ -55,6 +56,9 @@ class Settings(BaseSettings):
     oidc_internal_base_url: str = "http://keycloak:8080/auth/realms/byon-dev"
     oidc_jwks_url: str = "http://keycloak:8080/auth/realms/byon-dev/protocol/openid-connect/certs"
     oidc_audience: str = "byon-api"
+    # Comma-separated client IDs (token `azp`) the API accepts. Dev compose adds the
+    # test-only client; any other deployment should list only its web client.
+    oidc_allowed_clients: str = "byon-web"
 
     # LLM runtime, reached only through the gateway's allowlisted route.
     ollama_base_url: str = "http://gateway:11434"

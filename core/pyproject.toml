@@ -11,6 +11,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "httpx>=0.27",
     "structlog>=24.4",
+    "pyjwt[crypto]>=2.10",
+    "pyyaml>=6",
 ]
 
 [build-system]

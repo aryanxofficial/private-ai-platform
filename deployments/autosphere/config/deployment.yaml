@@ -1,0 +1,5 @@
+# AutoSphere Motors deployment package (demo customer, synthetic data only).
+# Loaded by the BYON core at startup from BYON_DEPLOYMENT_DIR; validated, fail-fast.
+name: autosphere
+display_name: AutoSphere Motors
+description: Fictional automotive retailer used to demonstrate BYON.

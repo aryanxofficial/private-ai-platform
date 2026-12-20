@@ -2,6 +2,19 @@
 {
 	admin off
 	auto_https off
+	# Everything not handled by a site's access log (notably proxy error logs, which
+	# carry the full request) goes through the same redaction as the access logs.
+	log default {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				request>uri regexp \?.*$ ?[redacted]
+			}
+		}
+	}
 	servers {
 		# No proxies sit in front of the gateway; ignore client-supplied forwarding headers.
 		trusted_proxies static 127.0.0.1/32

@@ -37,7 +37,7 @@ def test_rendered_logs_never_contain_content(capsys: pytest.CaptureFixture[str])
 
 
 def test_access_log_omits_query_string(capsys: pytest.CaptureFixture[str]) -> None:
-    with TestClient(create_app(Settings(env="test"), readiness_checks=[])) as client:
+    with TestClient(create_app(Settings(), readiness_checks=[])) as client:
         client.get(f"/healthz?q={CANARY}")
     out = capsys.readouterr().out
     assert "http.request" in out
