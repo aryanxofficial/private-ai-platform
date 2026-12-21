@@ -23,6 +23,7 @@ from byon.llm.sanitize import sanitize_stream
 from byon.orchestrator.plan import Plan, plan_schema
 from byon.orchestrator.prompts import (
     answer_messages,
+    conservative_tokens,
     correction_message,
     document_messages,
     estimated_tokens,
@@ -187,13 +188,24 @@ class Orchestrator:
             return
 
         quantities = extract(question, self._assistant.quantities)
+        # Context-window guard: drop the oldest history first; if the prompt still
+        # wouldn't fit with room for the plan, refuse rather than let the runtime
+        # truncate it silently.
+        limit = self._limits.num_ctx - self._limits.plan_max_tokens - 64
+        messages = planner_messages(visible, self._assistant, turns, question, quantities)
+        while conservative_tokens(messages) > limit and turns:
+            turns = turns[1:]
+            messages = planner_messages(visible, self._assistant, turns, question, quantities)
+        if conservative_tokens(messages) > limit:
+            await self._audit_event(run, "guardrail.context_overflow", reason="planner_prompt")
+            yield {
+                "type": "error",
+                "message": "This request is too long for the assistant. Try a shorter question.",
+            }
+            yield {"type": "done"}
+            return
         try:
-            result = await self._plan(
-                run,
-                planner_messages(visible, self._assistant, turns, question, quantities),
-                plan_schema(visible),
-                quantities,
-            )
+            result = await self._plan(run, messages, plan_schema(visible), quantities)
         except LLMUnavailableError as exc:
             await self._audit_event(run, "llm.unavailable", reason=str(exc))
             yield {"type": "error", "message": UNAVAILABLE}

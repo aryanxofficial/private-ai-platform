@@ -1,0 +1,160 @@
+# CRM tools (M3). Every tool is row-scoped (architecture §6.3): dealership roles see
+# their own dealership's customers and leads; the regional analyst (no scope attribute)
+# sees all dealerships but gets names, phones, e-mails and VINs masked, because only
+# roles with crm:read_pii see personal data. Out-of-scope and non-existent customers get
+# the same neutral answer.
+
+x-pii: &pii
+  full_name: {mask: redact, unless_permission: crm:read_pii}
+  phone: {mask: last4, unless_permission: crm:read_pii}
+  email: {mask: redact, unless_permission: crm:read_pii}
+  vin: {mask: last4, unless_permission: crm:read_pii}
+
+tools:
+  - name: crm.get_customer
+    description: >-
+      Get one customer's profile and contact details by customer ID (like C1024).
+    source: sql
+    required_permission: crm:read
+    connection: autosphere_biz
+    params:
+      customer_id: {type: string, pattern: "^C[0-9]{4}$", label: Customer}
+    required: [customer_id]
+    row_scope: {attribute: dealership_id}
+    column_policies: *pii
+    sql: |
+      SELECT customer_id, full_name, phone, email, city, home_dealership_name, segment,
+             created_on
+      FROM crm.v_customer_profile
+      WHERE customer_id = :customer_id
+        AND (:scope_all OR home_dealership_id = :scope_value)
+    max_rows: 1
+    columns:
+      customer_id: {label: Customer}
+      full_name: {label: Name}
+      phone: {label: Phone}
+      email: {label: E-mail}
+      city: {label: City}
+      home_dealership_name: {label: Home dealership}
+      segment: {label: Segment}
+      created_on: {label: Customer since, format: date}
+    presentation:
+      title: Customer profile
+      summary: "{value:full_name} ({value:customer_id}) is a {value:segment} customer of {value:home_dealership_name}."
+      empty: "No customer matches ({filters}) within your access."
+
+  - name: crm.customer_purchases
+    description: >-
+      List the vehicles a customer has bought from us, with dates and prices paid, by
+      customer ID (like C1024).
+    source: sql
+    required_permission: crm:read
+    connection: autosphere_biz
+    params:
+      customer_id: {type: string, pattern: "^C[0-9]{4}$", label: Customer}
+    required: [customer_id]
+    row_scope: {attribute: dealership_id}
+    column_policies: *pii
+    sql: |
+      SELECT p.purchase_id, p.purchased_on, p.model_name, p.variant_name, p.fuel_type,
+             p.price_paid_inr, p.vin
+      FROM crm.v_customer_purchases p
+      JOIN crm.v_customer_profile c ON c.customer_id = p.customer_id
+      WHERE p.customer_id = :customer_id
+        AND (:scope_all OR c.home_dealership_id = :scope_value)
+      ORDER BY p.purchased_on
+    max_rows: 20
+    columns:
+      purchase_id: {label: Purchase}
+      purchased_on: {label: Date, format: date}
+      model_name: {label: Model}
+      variant_name: {label: Variant}
+      fuel_type: {label: Fuel}
+      price_paid_inr: {label: Price paid, format: inr}
+      vin: {label: VIN}
+    presentation:
+      title: Purchases
+      summary: "{row_count} purchases match ({filters}), {total:price_paid_inr} paid in total."
+      empty: "No purchases match ({filters}) within your access."
+
+  - name: crm.search_leads
+    description: >-
+      List sales leads, newest first, filtered by stage, the model the customer is
+      interested in, or the lead source. Use for "which leads" or "show leads".
+    source: sql
+    required_permission: crm:read
+    connection: autosphere_biz
+    params:
+      stage: {type: string, enum: [new, contacted, test_drive, negotiation, won, lost], label: Stage}
+      interested_model:
+        type: string
+        enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
+        label: Model of interest
+      source: {type: string, enum: [walk_in, website, referral, phone, event], label: Source}
+    row_scope: {attribute: dealership_id}
+    column_policies: *pii
+    sql: |
+      SELECT l.lead_id, l.customer_id, c.full_name, l.interested_model, l.stage, l.source,
+             l.created_on
+      FROM crm.v_leads l
+      JOIN crm.v_customer_profile c ON c.customer_id = l.customer_id
+      WHERE (:stage IS NULL OR l.stage = :stage)
+        AND (:interested_model IS NULL OR l.interested_model = :interested_model)
+        AND (:source IS NULL OR l.source = :source)
+        AND (:scope_all OR l.dealership_id = :scope_value)
+      ORDER BY l.created_on DESC, l.lead_id
+    max_rows: 50
+    columns:
+      lead_id: {label: Lead}
+      customer_id: {label: Customer}
+      full_name: {label: Name}
+      interested_model: {label: Model of interest}
+      stage: {label: Stage}
+      source: {label: Source}
+      created_on: {label: Created, format: date}
+    presentation:
+      title: Leads
+      summary: "{row_count} leads match ({filters})."
+      empty: "No leads match ({filters}) within your access."
+
+  - name: crm.lead_pipeline
+    description: >-
+      Count sales leads, optionally grouped by stage, model of interest, source or
+      dealership. Use for "how many leads" or "leads by ...".
+    source: sql
+    required_permission: crm:read
+    connection: autosphere_biz
+    params:
+      group_by: {type: string, enum: [stage, model, source, dealership], label: Grouped by}
+      stage: {type: string, enum: [new, contacted, test_drive, negotiation, won, lost], label: Stage}
+      interested_model:
+        type: string
+        enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
+        label: Model of interest
+      source: {type: string, enum: [walk_in, website, referral, phone, event], label: Source}
+    row_scope: {attribute: dealership_id}
+    sql: |
+      SELECT CASE CAST(:group_by AS text)
+               WHEN 'stage' THEN l.stage
+               WHEN 'model' THEN l.interested_model
+               WHEN 'source' THEN l.source
+               WHEN 'dealership' THEN d.name
+               ELSE 'All matching leads'
+             END AS group_value,
+             count(*) AS leads
+      FROM crm.v_leads l
+      JOIN org.v_dealerships d ON d.dealership_id = l.dealership_id
+      WHERE (:stage IS NULL OR l.stage = :stage)
+        AND (:interested_model IS NULL OR l.interested_model = :interested_model)
+        AND (:source IS NULL OR l.source = :source)
+        AND (:scope_all OR l.dealership_id = :scope_value)
+      GROUP BY 1
+      ORDER BY leads DESC, group_value
+    max_rows: 20
+    columns:
+      group_value: {label: Group}
+      leads: {label: Leads, format: integer}
+    presentation:
+      title: Lead pipeline
+      summary: "{total:leads} leads match ({filters})."
+      empty: "No leads match ({filters}) within your access."

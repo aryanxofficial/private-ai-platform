@@ -44,6 +44,13 @@ def estimated_tokens(text: str) -> int:
     return len(text) // 4 + 1
 
 
+def conservative_tokens(messages: Sequence[Message]) -> int:
+    """Pessimistic count (~3 characters per token, plus per-message overhead) for the
+    context-window guard: Ollama truncates over-long prompts silently, from the start,
+    which would drop the system rules. Over-estimating only costs history."""
+    return sum(len(m["content"]) // 3 + 8 for m in messages)
+
+
 def _hints(hints: Sequence[str]) -> str:
     return "\n".join(f"- {h}" for h in hints)
 
@@ -80,7 +87,10 @@ def planner_messages(
     system = PLANNER_RULES
     if assistant.planner_hints:
         system += "\n\nDeployment notes:\n" + _hints(assistant.planner_hints)
-    system += "\n\nTools:\n" + json.dumps(specs, indent=1, ensure_ascii=False)
+    # Compact JSON: the 4K window (D17) leaves no room for indentation.
+    system += "\n\nTools:\n" + "\n".join(
+        json.dumps(spec, ensure_ascii=False, separators=(",", ":")) for spec in specs
+    )
     if examples := _examples(tools, assistant):
         system += "\n\nExamples:\n" + examples
     messages: list[Message] = [{"role": "system", "content": system}]

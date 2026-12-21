@@ -21,24 +21,25 @@ roles:
   sales_consultant:
     description: Sells vehicles at one dealership.
     scope_attribute: dealership_id
-    permissions: [inventory:read, crm:read, knowledge:read:policies, knowledge:read:sales_sop]
+    permissions: [inventory:read, crm:read, crm:read_pii, knowledge:read:policies, knowledge:read:sales_sop]
   service_advisor:
     description: Runs the service desk at one dealership.
     scope_attribute: dealership_id
-    permissions: [crm:read, service:read, knowledge:read:policies, knowledge:read:service_manuals]
+    permissions: [crm:read, crm:read_pii, service:read, knowledge:read:policies, knowledge:read:service_manuals]
   dealership_manager:
     description: Manages one dealership, including restricted sales guidance.
     scope_attribute: dealership_id
     permissions:
       - inventory:read
       - crm:read
+      - crm:read_pii
       - service:read
       - knowledge:read:policies
       - knowledge:read:sales_sop
       - knowledge:read:service_manuals
       - knowledge:read:manager_guidelines
   regional_ops_analyst:
-    description: Cross-dealership analysis; customer PII is masked (M3).
+    description: Cross-dealership analysis; customer personal data is masked (no crm:read_pii).
     permissions: [inventory:read, crm:read, service:read, knowledge:read:policies]
   platform_admin:
     description: Operates the platform. No business-data access by default (separation of duties).

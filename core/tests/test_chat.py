@@ -183,3 +183,27 @@ def test_meta_event_carries_new_conversation(app_client: Any, bearer: Any, llm: 
     with app_client() as c:
         evs = ask(c, bearer(), "hi")
     assert uuid.UUID(evs[0]["conversation_id"])
+
+
+def test_context_guard_trims_history_before_refusing(
+    app_client: Any, bearer: Any, llm: Any, services: Any
+) -> None:
+    from byon.orchestrator.prompts import conservative_tokens
+
+    llm.plan("out_of_scope")
+    history = [{"role": "user", "text": "h" * 1900}, {"role": "assistant", "text": "a" * 1900}]
+    with app_client() as c:
+        c.post("/v1/chat", json={"message": "hi", "history": history}, headers=bearer())
+    sent = llm.calls[0]["messages"]
+    assert conservative_tokens(sent) <= 4096 - 256 - 64
+
+
+def test_context_guard_refuses_when_nothing_left_to_trim(
+    app_client: Any, bearer: Any, llm: Any, services: Any, monkeypatch: Any
+) -> None:
+    monkeypatch.setenv("BYON_LLM_NUM_CTX", "900")  # smaller than the planner prompt itself
+    with app_client() as c:
+        evs = events(c.post("/v1/chat", json={"message": "hi"}, headers=bearer()))
+    assert llm.calls == []
+    assert any(e["type"] == "error" for e in evs)
+    assert "guardrail.context_overflow" in [r["event_type"] for r in services["audit"].rows]

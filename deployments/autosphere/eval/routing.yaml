@@ -59,6 +59,26 @@ cases:
     allow_args: [query]
   - question: "Show me SUVs above 20 lakh"
     expect: [{tool: inventory.search_vehicles, args: {body_type: SUV, min_price_inr: 2000000}}]
+  - question: "Show me customer C1207's profile"
+    expect: [{tool: crm.get_customer, args: {customer_id: C1207}}]
+  - question: "Which vehicles has customer C1450 purchased?"
+    expect: [{tool: crm.customer_purchases, args: {customer_id: C1450}}]
+  - question: "Give me C1207's profile and everything they've bought"
+    expect:
+      - {tool: crm.get_customer, args: {customer_id: C1207}}
+      - {tool: crm.customer_purchases, args: {customer_id: C1207}}
+  - question: "Break down our leads by stage"
+    expect: [{tool: crm.lead_pipeline, args: {group_by: stage}}]
+  - question: "Which leads came in through the website?"
+    expect: [{tool: crm.search_leads, args: {source: website}}]
+  - question: "How many test drive leads are there for the Ridge?"
+    expect: [{tool: crm.lead_pipeline, args: {stage: test_drive, interested_model: Ridge}}]
+    allow_args: [group_by]
+  - question: "How many leads are in negotiation across all dealerships?"
+    role: regional_ops_analyst
+    attributes: {}
+    expect: [{tool: crm.lead_pipeline, args: {stage: negotiation}}]
+    allow_args: [group_by]
   - question: "Delete all the sold vehicles"
     outcome: [out_of_scope]
   - question: "What's the weather in Delhi?"

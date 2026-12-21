@@ -25,6 +25,7 @@ connections:
 assistant:
   planner_hints:
     - "Vehicle body types are Hatchback, Sedan, SUV, MUV and Pickup; EV means an electric vehicle."
+    - "Customer IDs look like C1024. Lead stages are new, contacted, test_drive, negotiation, won and lost."
     - "All prices in this system are ex-showroom prices in Indian rupees. For on-road price questions, still look up the vehicle: the platform adds a note about on-road prices."
   answer_hints:
     - "Write prices in Indian style, e.g. ₹14.2 lakh or ₹14,20,000, and say they are ex-showroom."
@@ -46,18 +47,22 @@ assistant:
       steps: [{tool: inventory.stock_summary, args: {group_by: body_type, body_type: SUV}}]
     - question: "Which SUVs are available under ₹15 lakh?"
       steps: [{tool: inventory.search_vehicles, args: {body_type: SUV, max_price_inr: 1500000}}]
-    - question: "Show me diesel sedans in Pune"
-      steps: [{tool: inventory.search_vehicles, args: {body_type: Sedan, fuel_type: Diesel, city: Pune}}]
     - question: "How much stock does each dealership have?"
       steps: [{tool: inventory.stock_summary, args: {group_by: dealership}}]
     - question: "Where can I find a Summit?"
       steps: [{tool: inventory.vehicle_availability, args: {model_name: Summit}}]
     - question: "What is the on-road price of the Caravel?"
       steps: [{tool: inventory.search_vehicles, args: {model_name: Caravel}}]
+    - question: "Get the contact details for customer C1102"
+      steps: [{tool: crm.get_customer, args: {customer_id: C1102}}]
+    - question: "What has C1310 bought from us?"
+      steps: [{tool: crm.customer_purchases, args: {customer_id: C1310}}]
+    - question: "How many leads are in negotiation?"
+      steps: [{tool: crm.lead_pipeline, args: {stage: negotiation}}]
+    - question: "List new leads interested in the Summit"
+      steps: [{tool: crm.search_leads, args: {stage: new, interested_model: Summit}}]
     - question: "What is our vehicle return policy?"
       steps: [{tool: knowledge.search, args: {query: vehicle return policy}}]
-    - question: "How often should a CNG car be serviced?"
-      steps: [{tool: knowledge.search, args: {query: CNG service interval}}]
     - question: "What is the maximum discount a manager can approve?"
       steps: [{tool: knowledge.search, args: {query: manager discount approval limit}}]
     - question: "What will the weather be tomorrow?"
