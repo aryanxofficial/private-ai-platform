@@ -37,3 +37,4 @@ h3 { font-size: 0.95rem; margin: 4px 0 8px; }
 .answer { font-weight: 500; }
 .citations { margin-top: 8px; font-size: 0.85rem; }
 .citations ul { margin: 4px 0 0; padding-left: 18px; }
+.banner { background: #fef0c7; border: 1px solid #f79009; padding: 0.5rem 0.75rem; border-radius: 6px; }

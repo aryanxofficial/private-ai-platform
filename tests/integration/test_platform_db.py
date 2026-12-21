@@ -47,11 +47,9 @@ def test_app_role_cannot_alter_audit_or_schema(psql: Callable[..., Any], sql: st
 
 
 def test_even_the_owner_hits_the_append_only_trigger(psql: Callable[..., Any]) -> None:
-    # Row-level triggers only fire on existing rows, so make sure there is one.
-    assert (
-        psql(*MIGRATOR, "INSERT INTO audit_event (event_type) VALUES ('test.marker')").returncode
-        == 0
-    )
+    # Row-level triggers only fire on existing rows; startup always writes some. (No test
+    # inserts rows directly: a row outside the writer would break the audit chain.)
+    assert int(psql(*MIGRATOR, "SELECT count(*) FROM audit_event").stdout.strip()) > 0
     for sql in (
         "UPDATE audit_event SET reason = 'x'",
         "DELETE FROM audit_event",

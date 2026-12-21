@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     migrator_db_user: str = "byon_migrator"
     migrator_db_password: SecretStr | None = None
     migrator_db_password_file: Path | None = None
+    # Purges expired audit payloads; may only DELETE from audit_payload (§6.10).
+    purge_db_user: str = "byon_audit_purge"
+    purge_db_password: SecretStr | None = None
+    purge_db_password_file: Path | None = None
+    purge_interval_s: float = Field(default=86400.0, ge=60, le=7 * 86400)
 
     # Key for keyed hashes of prompt/response content in the audit log (§6.10).
     audit_hmac_key: SecretStr | None = None
@@ -106,6 +111,7 @@ class Settings(BaseSettings):
             "migrator_db_password",
             "audit_hmac_key",
             "audit_checkpoint_key",
+            "purge_db_password",
         ):
             path = getattr(self, f"{field}_file")
             if getattr(self, field) is None and path is not None:

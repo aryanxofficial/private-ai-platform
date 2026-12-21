@@ -124,6 +124,12 @@ class FakeAudit:
 
         self.rows.extend(build_row(e, TEST_AUDIT_KEY) for e in events)
 
+    retains_payloads = False
+    payloads: dict[int, str] = {}  # noqa: RUF012 - set per test
+
+    async def read_payload(self, event_id: int) -> str | None:
+        return self.payloads.get(event_id)
+
 
 class FakeConversations:
     def __init__(self) -> None:

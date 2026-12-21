@@ -21,6 +21,13 @@ connections:
       - crm.v_customer_preferences
       - crm.v_leads
 
+# Audit (architecture §6.10). Redacted by default: events carry IDs, decisions and keyed
+# hashes, never content. Full content retention is an explicit, time-limited opt-in:
+#   payload_retention: {enabled: true, retention_days: 7, justification: "..."}
+# Startup fails if it is enabled without both; every change is itself audited.
+audit:
+  payload_retention: {enabled: false}
+
 # Prompt guidance specific to this customer. The core's prompts are generic.
 assistant:
   planner_hints:

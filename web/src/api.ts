@@ -30,6 +30,8 @@ export interface Me {
   roles: string[];
   attributes: Record<string, string>;
   permissions: string[];
+  /** Full content retention is on (§6.10): the UI must say so on every screen. */
+  payload_retention?: boolean;
 }
 
 export interface ParamSchema {

@@ -6,6 +6,7 @@ identity:
     /acme/admins: [admin]
     /acme/auditors: [auditor]
     /acme/region-staff: [region_staff]
+    /acme/investigators: [investigator]
   attributes:
     branch_id:
       claim: branch_id
@@ -26,3 +27,5 @@ roles:
     permissions: [orders:read]
   admin:
     permissions: [knowledge:manage, audit:read]
+  investigator:
+    permissions: [audit:read_payload]

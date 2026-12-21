@@ -51,6 +51,12 @@ export function App() {
       {state.kind === "error" && <p className="error">{state.message}</p>}
       {state.kind === "ready" && (
         <>
+          {state.me.payload_retention && (
+            <p className="banner" role="alert">
+              Content retention is on for this deployment: your questions and answers are
+              stored for a limited period for audit.
+            </p>
+          )}
           <Identity me={state.me} onLogout={() => void logout()} />
           <Chat />
           <ToolRunner tools={state.tools} />

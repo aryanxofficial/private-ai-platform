@@ -18,10 +18,12 @@ class MeOut(BaseModel):
     roles: list[str]
     attributes: dict[str, str]
     permissions: list[str]
+    # The UI shows a persistent banner while full content retention is on (§6.10).
+    payload_retention: bool = False
 
 
 @router.get("/me", response_model=MeOut)
-async def me(caller: CallerDep, request: Request) -> MeOut:
+async def me(caller: CallerDep, svc: PlatformDep, request: Request) -> MeOut:
     p = caller.principal
     return MeOut(
         subject=p.subject,
@@ -29,6 +31,7 @@ async def me(caller: CallerDep, request: Request) -> MeOut:
         roles=sorted(p.roles),
         attributes=dict(p.attributes),
         permissions=sorted(effective_permissions(p, request.app.state.deployment.roles)),
+        payload_retention=svc.audit.retains_payloads,
     )
 
 

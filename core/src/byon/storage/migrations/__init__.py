@@ -4,4 +4,4 @@ Migrations run as ``byon_migrator`` in a one-shot container before the API start
 The API runs as ``byon_app`` and cannot change the schema.
 """
 
-HEAD_REVISION = "0003"
+HEAD_REVISION = "0004"

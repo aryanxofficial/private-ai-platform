@@ -355,6 +355,27 @@ class AssistantSpec(_Strict):
     )
 
 
+class PayloadRetention(_Strict):
+    """Opt-in full content retention (architecture §6.10). Off by default; turning it on
+    needs both a retention period (at most 30 days) and a written justification."""
+
+    enabled: bool = False
+    retention_days: int | None = Field(default=None, ge=1, le=30)
+    justification: str | None = Field(default=None, min_length=10, max_length=200)
+
+    @model_validator(mode="after")
+    def _explicit(self) -> PayloadRetention:
+        if self.enabled and (self.retention_days is None or self.justification is None):
+            raise ValueError(
+                "payload_retention.enabled requires retention_days (1-30) and a justification"
+            )
+        return self
+
+
+class AuditSpec(_Strict):
+    payload_retention: PayloadRetention = Field(default_factory=PayloadRetention)
+
+
 class DeploymentConfig(_Strict):
     name: str
     display_name: str = ""
@@ -365,6 +386,7 @@ class DeploymentConfig(_Strict):
     tools: dict[str, ToolSpec] = Field(default_factory=dict)
     collections: dict[str, CollectionSpec] = Field(default_factory=dict)
     mcp_servers: dict[str, McpServerSpec] = Field(default_factory=dict)
+    audit: AuditSpec = Field(default_factory=AuditSpec)
     assistant: AssistantSpec = Field(default_factory=AssistantSpec)
 
     @model_validator(mode="after")

@@ -12,6 +12,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any, Protocol
 
 import httpx
@@ -20,7 +21,7 @@ import structlog
 from byon.audit.chain import CheckpointStore
 from byon.audit.events import AuditEvent
 from byon.audit.writer import AuditWriter
-from byon.config.deployment import DeploymentConfig, ToolSpec
+from byon.config.deployment import DeploymentConfig, PayloadRetention, ToolSpec
 from byon.config.settings import Settings
 from byon.domain.results import QueryResult
 from byon.identity.jwks import JwksCache
@@ -48,6 +49,11 @@ class Users(Protocol):
 
 class Audit(Protocol):
     async def record(self, *events: AuditEvent) -> None: ...
+
+    @property
+    def retains_payloads(self) -> bool: ...
+
+    async def read_payload(self, event_id: int) -> str | None: ...
 
 
 class Conversations(Protocol):
@@ -135,6 +141,24 @@ async def checkpoint_audit(writer: AuditWriter, store: CheckpointStore, interval
         await asyncio.sleep(interval_s)
 
 
+RETENTION_EVENT = "config.payload_retention_changed"
+
+
+async def record_retention_state(audit: AuditWriter, retention: PayloadRetention) -> None:
+    """Audits every change of the payload-retention setting, including the first start."""
+    state = {
+        "enabled": retention.enabled,
+        "retention_days": retention.retention_days,
+        "justification": retention.justification,
+    }
+    if await audit.last_details(RETENTION_EVENT) != state:
+        await audit.record(
+            AuditEvent(RETENTION_EVENT, resource="config", decision="na", details=state)
+        )
+    if retention.enabled:
+        log.warning("audit.payload_retention_enabled", retention_days=retention.retention_days)
+
+
 def checkpoint_store(settings: Settings) -> CheckpointStore | None:
     if settings.audit_checkpoint_path is None:
         return None
@@ -159,7 +183,15 @@ async def build_platform(
     try:
         await sync_roles(engine, {n: r.description for n, r in deployment.roles.items()})
         await KnowledgeStore(engine).sync_collections(deployment.collections)
-        audit = AuditWriter(engine, settings.audit_hmac_key.get_secret_value().encode())
+        retention = deployment.audit.payload_retention
+        audit = AuditWriter(
+            engine,
+            settings.audit_hmac_key.get_secret_value().encode(),
+            timedelta(days=retention.retention_days)
+            if retention.enabled and retention.retention_days
+            else None,
+        )
+        await record_retention_state(audit, retention)
         async with (
             httpx.AsyncClient(timeout=5.0) as jwks_client,
             httpx.AsyncClient(

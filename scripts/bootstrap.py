@@ -31,6 +31,7 @@ SECRET_NAMES = (
     "postgres_superuser_password",
     "byon_migrator_db_password",
     "byon_app_db_password",
+    "byon_audit_purge_db_password",
     "byon_biz_ro_db_password",
     "autosphere_service_db_password",
     "keycloak_admin_password",

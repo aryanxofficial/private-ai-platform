@@ -46,10 +46,36 @@ def run_sql(psql: Callable[..., Any], sql: str) -> str:
     return str(out.stdout.strip())
 
 
+WRITE_EVENTS = """
+import asyncio
+from byon.audit.events import AuditEvent
+from byon.audit.writer import AuditWriter
+from byon.config.settings import Settings
+from byon.storage.db import platform_engine
+
+async def main():
+    s = Settings()
+    engine = platform_engine(s)
+    writer = AuditWriter(engine, s.audit_hmac_key.get_secret_value().encode())
+    await writer.record(*[AuditEvent("test.chain", resource="test", details={"n": i})
+                          for i in range(6)])
+    await engine.dispose()
+
+asyncio.run(main())
+"""
+
+
 @pytest.fixture
 def copy(psql: Callable[..., Any]) -> Iterator[int]:
-    """A copy of the chain up to a checkpointed event, readable by the app role."""
-    last = checkpointed_id()
+    """A copy of the chain up to a checkpointed event, readable by the app role. Writes a
+    few events through the real writer first, so the copy has rows to tamper with."""
+    out = compose_exec("api", "python", "-c", WRITE_EVENTS)
+    assert out.returncode == 0, out.stderr
+    head = int(run_sql(psql, "SELECT max(id) FROM audit_event"))
+    deadline = time.monotonic() + 45
+    while (last := checkpointed_id()) < head and time.monotonic() < deadline:
+        time.sleep(2)
+    assert last >= head, "checkpoint did not catch up"
     run_sql(
         psql,
         f"DROP TABLE IF EXISTS {COPY}; "

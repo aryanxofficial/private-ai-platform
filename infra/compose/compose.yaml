@@ -27,6 +27,7 @@ secrets:
   keycloak_admin_password: { file: ../../var/secrets/keycloak_admin_password }
   audit_hmac_key: { file: ../../var/secrets/audit_hmac_key }
   audit_checkpoint_key: { file: ../../var/secrets/audit_checkpoint_key }
+  byon_audit_purge_db_password: { file: ../../var/secrets/byon_audit_purge_db_password }
   mcp_service_token: { file: ../../var/secrets/mcp_service_token }
   service_api_token: { file: ../../var/secrets/service_api_token }
 
@@ -111,6 +112,26 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # Deletes expired audit payloads daily (only if retention is enabled are there any).
+  # Its database role can only DELETE expired rows from audit_payload (§6.10).
+  audit-purge:
+    <<: *hardening
+    image: byon/api:dev
+    build:
+      context: ../..
+      dockerfile: core/Dockerfile
+    networks: [core]
+    command: ["python", "-m", "byon.audit.purge"]
+    environment:
+      BYON_PLATFORM_DB_HOST: postgres
+      BYON_PURGE_DB_PASSWORD_FILE: /run/secrets/byon_audit_purge_db_password
+    secrets: [byon_audit_purge_db_password]
+    cap_drop: [ALL]
+    read_only: true
+    mem_limit: 128m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   postgres:
     <<: *hardening
     image: pgvector/pgvector:0.8.1-pg17
@@ -140,6 +161,7 @@ services:
       - byon_app_db_password
       - byon_biz_ro_db_password
       - autosphere_service_db_password
+      - byon_audit_purge_db_password
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
