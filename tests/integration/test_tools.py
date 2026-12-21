@@ -25,15 +25,16 @@ def test_visible_tools_by_role(
     sales = http.get("/api/v1/tools", headers=auth(token_for, "sales.d03")).json()
     admin = http.get("/api/v1/tools", headers=auth(token_for, "admin")).json()
     service = http.get("/api/v1/tools", headers=auth(token_for, "service.d01")).json()
-    assert {t["name"] for t in sales} == {
+    crm = {"crm.get_customer", "crm.customer_purchases", "crm.search_leads", "crm.lead_pipeline"}
+    inventory = {
         "inventory.search_vehicles",
         "inventory.stock_summary",
         "inventory.vehicle_availability",
-        "knowledge.search",
     }
+    assert {t["name"] for t in sales} == inventory | crm | {"knowledge.search"}
     assert admin == []  # separation of duties: no business data for platform admins
-    # Service advisors get documents now and service tools in M4, but no inventory.
-    assert {t["name"] for t in service} == {"knowledge.search"}
+    # Service advisors: customers and documents (service tools arrive in M4), no inventory.
+    assert {t["name"] for t in service} == crm | {"knowledge.search"}
 
 
 def test_suvs_under_15_lakh_match_sql_oracle(
