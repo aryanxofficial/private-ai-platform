@@ -87,7 +87,7 @@ class ParamSpec(_Strict):
     format: Literal["text", "integer", "inr"] = "text"
     quantity: str | None = Field(default=None, pattern=IDENT_RE)
     # Which side of a range this parameter is; lets the platform place a stated amount
-    # ("under 1 crore" -> the max param) without relying on the model.
+    # ("under 1 million" -> the max param) without relying on the model.
     bound: Literal["min", "max"] | None = None
 
 

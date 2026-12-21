@@ -119,3 +119,26 @@ def test_amount_directions() -> None:
     assert [x.bound for x in extract("between 6 lakh and 9 lakh", q)] == ["min", None]
     assert [x.bound for x in extract("my budget is 15 lakh", q)] == ["max"]
     assert [x.bound for x in extract("the 15 lakh variant", q)] == [None]
+
+
+def test_above_amount_moves_to_min_and_clears_misplaced_max() -> None:
+    from byon.orchestrator.quantities import apply_bounded
+
+    tool = REG.get("inventory.search_vehicles")
+    assert tool is not None
+    q = extract("Show me SUVs above 20 lakh", CFG.assistant.quantities)
+    args = {"body_type": "SUV", "min_price_inr": 2000000, "max_price_inr": 2000000}
+    changed = apply_bounded(q, [(tool, args)])
+    assert args == {"body_type": "SUV", "min_price_inr": 2000000, "max_price_inr": None}
+    assert changed == ["inventory.search_vehicles.max_price_inr:cleared"]
+
+
+def test_range_with_both_bounds_is_kept() -> None:
+    from byon.orchestrator.quantities import apply_bounded
+
+    tool = REG.get("inventory.search_vehicles")
+    assert tool is not None
+    q = extract("SUVs above 10 lakh and under 20 lakh", CFG.assistant.quantities)
+    args = {"min_price_inr": 1000000, "max_price_inr": 2000000}
+    assert apply_bounded(q, [(tool, args)]) == []
+    assert args == {"min_price_inr": 1000000, "max_price_inr": 2000000}

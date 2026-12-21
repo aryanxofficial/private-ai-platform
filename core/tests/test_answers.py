@@ -205,3 +205,15 @@ def test_direction_without_matching_param_is_not_forced(
     with app_client() as c:
         ask(c, bearer(), "orders over 5k")
     assert services["executor"].calls == []
+
+
+def test_misplaced_amount_on_opposite_bound_is_cleared(
+    app_client: Any, bearer: Any, llm: Any, services: Any
+) -> None:
+    """Mac eval: 'SUVs above 20 lakh' came back with the amount as BOTH min and max."""
+    llm.plan("tools", [("orders.search", {"max_total": 5000})])
+    with app_client() as c:
+        ask(c, bearer(), "orders over 5k")
+    # orders.search has only a max bound: the misplaced 5000 is removed, and since no
+    # param can hold the min, the stated amount is then unapplied -> retry path.
+    assert all(call[1]["max_total"] != 5000 for call in services["executor"].calls)

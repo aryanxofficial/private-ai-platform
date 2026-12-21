@@ -78,16 +78,30 @@ def missing_quantities(
 def apply_bounded(
     quantities: list[Quantity], steps: list[tuple[ToolSpec, dict[str, Any]]]
 ) -> list[str]:
-    """Set range parameters from amounts whose direction is unambiguous ("under 1 crore"
-    -> max_price = 10000000), overriding whatever the model wrote. Returns the corrected
-    "tool.param" names, for the audit log."""
-    corrected = []
+    """Set range parameters from amounts whose direction is unambiguous ("under 1 million"
+    -> max_price = 1000000), overriding whatever the model wrote. If the model put that
+    same amount on the opposite bound (e.g. "above 2 million" also as the max), and the
+    question states no such amount for that bound, the misplaced value is removed.
+    Returns the changed "tool.param" names, for the audit log."""
+    changed = []
+    stated = {(q.name, q.bound, q.value) for q in quantities}
     for q in quantities:
         if q.bound is None:
             continue
+        opposite = "min" if q.bound == "max" else "max"
         for tool, args in steps:
             for name, p in tool.params.items():
-                if p.quantity == q.name and p.bound == q.bound and args.get(name) != q.value:
+                if p.quantity != q.name:
+                    continue
+                if p.bound == q.bound and args.get(name) != q.value:
                     args[name] = q.value
-                    corrected.append(f"{tool.name}.{name}")
-    return corrected
+                    changed.append(f"{tool.name}.{name}")
+                elif (
+                    p.bound == opposite
+                    and args.get(name) == q.value
+                    and (q.name, opposite, q.value) not in stated
+                    and (q.name, None, q.value) not in stated
+                ):
+                    args[name] = None
+                    changed.append(f"{tool.name}.{name}:cleared")
+    return changed
