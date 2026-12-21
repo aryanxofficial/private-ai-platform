@@ -25,8 +25,8 @@ COMPOSE = shlex.split(
 def _normal_stack_only() -> None:
     """The bench overlay deliberately publishes Postgres and gives it a routable network,
     which these tests correctly flag as violations. Refuse to run against it."""
-    out = subprocess.run(
-        [
+    out = subprocess.run(  # noqa: S603 - fixed argv, test-only
+        [  # noqa: S607 - docker from PATH, like the COMPOSE command
             "docker",
             "ps",
             "-q",
