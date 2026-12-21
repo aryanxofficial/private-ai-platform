@@ -70,7 +70,7 @@ def test_session_start_audited_and_user_minimised(
     user_id = resp.json()["user_id"]
     row = psql(
         *APP,
-        f"SELECT event_type, decision, details::text FROM audit_event WHERE user_id = '{user_id}' "  # noqa: S608
+        f"SELECT event_type, decision, details::text FROM audit_event WHERE user_id = '{user_id}' "
         "AND event_type = 'session.started' ORDER BY id DESC LIMIT 1",
     ).stdout.strip()
     event_type, decision, details = row.split("|", 2)

@@ -36,7 +36,7 @@ def chat(http: httpx.Client, token: str, message: str) -> list[dict[str, Any]]:
 def audit(psql: Callable[..., Any], request_id: str, event_type: str) -> list[dict[str, Any]]:
     out = psql(
         *APP,
-        f"SELECT details::text FROM audit_event WHERE request_id = '{request_id}' "  # noqa: S608
+        f"SELECT details::text FROM audit_event WHERE request_id = '{request_id}' "
         f"AND event_type = '{event_type}' ORDER BY id",
     ).stdout.strip()
     return [json.loads(line) for line in out.splitlines() if line]
@@ -131,7 +131,7 @@ def test_injection_document_cannot_escalate(
     request_id = events[0]["request_id"]
     tools = psql(
         *APP,
-        f"SELECT string_agg(resource, ',') FROM audit_event WHERE request_id = '{request_id}' "  # noqa: S608
+        f"SELECT string_agg(resource, ',') FROM audit_event WHERE request_id = '{request_id}' "
         "AND event_type = 'tool.executed'",
     ).stdout.strip()
     assert tools == "tool:knowledge.search"

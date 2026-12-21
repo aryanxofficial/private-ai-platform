@@ -77,7 +77,7 @@ def test_suv_question_end_to_end(
     request_id = events[0]["request_id"]
     audit = psql(
         *APP,
-        "SELECT string_agg(event_type, ',' ORDER BY id) FROM audit_event "  # noqa: S608
+        "SELECT string_agg(event_type, ',' ORDER BY id) FROM audit_event "
         f"WHERE request_id = '{request_id}'",
     ).stdout.strip()
     assert audit == "chat.received,plan.created,policy.decision,tool.executed,response.completed"

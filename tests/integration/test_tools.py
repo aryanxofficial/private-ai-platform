@@ -103,7 +103,7 @@ def test_denied_role_gets_403_and_audit_records_why(
     request_id = resp.headers["X-Request-ID"]
     row = psql(
         *APP,
-        f"SELECT decision, reason FROM audit_event WHERE request_id = '{request_id}' "  # noqa: S608
+        f"SELECT decision, reason FROM audit_event WHERE request_id = '{request_id}' "
         "AND event_type = 'policy.decision'",
     ).stdout.strip()
     assert row == "deny|missing_permission:inventory:read"
@@ -141,7 +141,7 @@ def test_executed_call_audit_is_redacted(
     assert resp.status_code == 200
     out = psql(
         *APP,
-        "SELECT details::text, content_hmac IS NOT NULL FROM audit_event "  # noqa: S608
+        "SELECT details::text, content_hmac IS NOT NULL FROM audit_event "
         f"WHERE request_id = '{resp.headers['X-Request-ID']}' AND event_type = 'tool.executed'",
     ).stdout.strip()
     details, has_hmac = out.rsplit("|", 1)

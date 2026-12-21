@@ -256,7 +256,7 @@ def test_database_logs_do_not_contain_query_values(psql: Callable[..., Any]) -> 
         "byon_biz_ro",
         "byon_biz_ro_db_password",
         "autosphere_biz",
-        f"SELECT * FROM crm.customer WHERE email = '{canary}'",  # noqa: S608 - constant canary
+        f"SELECT * FROM crm.customer WHERE email = '{canary}'",
     )
     psql(
         "byon_biz_ro",

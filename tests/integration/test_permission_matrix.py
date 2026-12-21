@@ -48,7 +48,8 @@ def oracle(psql: Callable[..., Any], sql: str) -> str:
 def d01_customer(psql: Callable[..., Any]) -> str:
     return oracle(
         psql,
-        "SELECT customer_id FROM crm.v_customer_profile WHERE home_dealership_id = 'D01' ORDER BY 1 LIMIT 1",
+        "SELECT customer_id FROM crm.v_customer_profile "
+        "WHERE home_dealership_id = 'D01' ORDER BY 1 LIMIT 1",
     )
 
 
@@ -76,7 +77,7 @@ def test_get_customer_scope_and_masks(
         row = dict(zip(body["columns"], body["rows"][0], strict=True))
         real_name = oracle(
             psql, f"SELECT full_name FROM crm.v_customer_profile WHERE customer_id = '{SHOWCASE}'"
-        )  # noqa: S608
+        )
         if masked:
             assert row["full_name"] == "[hidden]"
             assert row["email"] == "[hidden]"
@@ -109,7 +110,7 @@ def test_purchases_follow_customer_scope(call: Any, psql: Any) -> None:
         oracle(
             psql, f"SELECT count(*) FROM crm.v_customer_purchases WHERE customer_id = '{SHOWCASE}'"
         )
-    )  # noqa: S608
+    )
     assert (
         call("sales.d03", "crm.customer_purchases", {"customer_id": SHOWCASE}).json()["row_count"]
         == expected
@@ -132,8 +133,9 @@ def test_leads_only_from_own_dealership(call: Any, psql: Any, user: str, dealers
     allowed = set(
         oracle(
             psql,
-            f"SELECT string_agg(lead_id, ',') FROM crm.v_leads WHERE dealership_id = '{dealership}'",
-        ).split(",")  # noqa: S608
+            "SELECT string_agg(lead_id, ',') FROM crm.v_leads "
+            f"WHERE dealership_id = '{dealership}'",
+        ).split(",")
     )
     assert ids
     assert ids <= allowed
@@ -182,7 +184,7 @@ def test_scope_and_masks_are_audited(call: Any, psql: Any) -> None:
     resp = call("analyst", "crm.get_customer", {"customer_id": SHOWCASE})
     out = psql(
         *APP,
-        "SELECT details::text FROM audit_event WHERE event_type = 'tool.executed' "  # noqa: S608
+        "SELECT details::text FROM audit_event WHERE event_type = 'tool.executed' "
         f"AND request_id = '{resp.headers['X-Request-ID']}'",
     ).stdout
     assert '"scope": "all"' in out
