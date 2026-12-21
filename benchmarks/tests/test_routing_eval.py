@@ -21,7 +21,12 @@ class _Planner(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         question = body["messages"][-1]["content"]
-        if "return policy" in question:
+        if "C1024" in question:
+            plan = {
+                "outcome": "tools",
+                "steps": [{"tool": "crm.get_customer", "args": {"customer_id": "C1024"}}],
+            }
+        elif "return policy" in question:
             plan = {
                 "outcome": "tools",
                 "steps": [{"tool": "knowledge.search", "args": {"query": "returns"}}],
@@ -56,6 +61,8 @@ def test_routing_eval_scores_real_pipeline(tmp_path: Path) -> None:
         "    expect: [{tool: inventory.stock_summary, args: {body_type: SUV}}]\n"
         "  - question: Which dealerships have the Cascade?\n"
         "    expect: [{tool: inventory.vehicle_availability, args: {model_name: Cascade}}]\n"
+        "  - question: Show customer C1024\n"
+        "    expect: [{tool: crm.get_customer, args: {customer_id: C1024}}]\n"
         "  - question: What is our return policy?\n"
         "    expect: [{tool: knowledge.search}]\n"
         "    allow_args: [query]\n"
@@ -80,9 +87,11 @@ def test_routing_eval_scores_real_pipeline(tmp_path: Path) -> None:
         )
     finally:
         server.shutdown()
-    assert [r.ok for r in results] == [True, False, True, True]  # knowledge case: no crash
+    assert [r.ok for r in results] == [True, False, True, True, True]
     assert "wrong tool" in results[1].reason
-    assert results[3].outcome == "no_tools"
+    assert results[4].outcome == "no_tools"
+    # Row scope is bound by the platform and recorded, but not scored as a model choice.
+    assert results[2].bound == [{"scope_all": False, "scope_value": "D03"}]
 
 
 def test_shipped_eval_cases_reference_real_tools() -> None:

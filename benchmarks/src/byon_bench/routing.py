@@ -35,10 +35,14 @@ from byon.tools.sql_executor import QueryResult
 class _RecordingExecutor:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.bound: list[dict[str, Any]] = []
 
     async def run(self, tool: ToolSpec, values: dict[str, Any]) -> QueryResult:
-        recorded = {k: v for k, v in values.items() if v is not None and k != "collections"}
-        self.calls.append((tool.name, recorded))
+        # Only what the model can set is scored; platform-bound values (row scope,
+        # collections) are recorded separately so they can be inspected.
+        chosen = {k: v for k, v in values.items() if k in tool.params and v is not None}
+        self.calls.append((tool.name, chosen))
+        self.bound.append({k: v for k, v in values.items() if k not in tool.params})
         columns = list(KNOWLEDGE_COLUMNS) if tool.source == "knowledge" else list(tool.columns)
         return QueryResult(columns or ["value"], [], False, 0.0)
 
@@ -58,6 +62,7 @@ class CaseResult:
     expected: Any
     seconds: float
     reason: str = ""
+    bound: list[dict[str, Any]] | None = None
 
 
 def _norm(v: Any) -> Any:
@@ -137,7 +142,15 @@ async def run_cases(
                 expected = case["outcome"]
             results.append(
                 CaseResult(
-                    case["question"], role, ok, outcome, executor.calls, expected, seconds, reason
+                    case["question"],
+                    role,
+                    ok,
+                    outcome,
+                    executor.calls,
+                    expected,
+                    seconds,
+                    reason,
+                    executor.bound,
                 )
             )
             mark = "PASS" if ok else "FAIL"
