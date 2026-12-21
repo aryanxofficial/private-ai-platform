@@ -17,10 +17,7 @@ def principal(*roles: str) -> Principal:
 
 def test_effective_permissions_union_and_unknown_roles() -> None:
     roles = load_deployment(FIXTURE).roles
-    assert effective_permissions(principal("analyst", "ghost"), roles) == {
-        "reports:read",
-        "knowledge:read:public",
-    }
+    assert effective_permissions(principal("analyst", "ghost"), roles) == {"reports:read"}
     assert effective_permissions(principal(), roles) == frozenset()
 
 

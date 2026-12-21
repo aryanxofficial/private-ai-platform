@@ -187,11 +187,27 @@ class ScriptedLLM:
 class FakeExecutor:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.knowledge_rows: list[list[Any]] = [
+            [
+                "c1",
+                "HB-1",
+                "Handbook",
+                "2. Returns",
+                "Returns are accepted within 7 days.",
+                "public",
+                0.03,
+                0.8,
+                True,
+            ],
+        ]
 
     async def run(self, tool: Any, values: dict[str, Any]) -> Any:
+        from byon.knowledge.store import COLUMNS
         from byon.tools.sql_executor import QueryResult
 
         self.calls.append((tool.name, values))
+        if tool.source == "knowledge":
+            return QueryResult(COLUMNS, list(self.knowledge_rows), False, 2.0)
         return QueryResult(["id"], [[1], [2]], False, 1.5)
 
 

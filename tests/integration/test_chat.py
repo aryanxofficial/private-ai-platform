@@ -8,13 +8,11 @@ Ollama answers through the same gateway route, which checks the plumbing in CI.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any
 
 import httpx
 import pytest
-
-from tests.integration.fake_ollama import FakeOllama, port_in_use
 
 pytestmark = pytest.mark.integration
 
@@ -24,12 +22,8 @@ QUESTION = "Which SUVs are available under ₹15 lakh?"
 
 
 @pytest.fixture(scope="module")
-def llm() -> Iterator[Any]:
-    if port_in_use():
-        yield None  # real Ollama
-    else:
-        with FakeOllama() as fake:
-            yield fake
+def llm(ollama: Any) -> Any:
+    return ollama
 
 
 def chat(http: httpx.Client, token: str, message: str, **body: Any) -> list[dict[str, Any]]:

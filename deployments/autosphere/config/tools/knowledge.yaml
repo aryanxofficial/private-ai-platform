@@ -1,0 +1,19 @@
+# Document search (M2). The collections searched are the caller's permitted subset of the
+# list below (knowledge:read:<collection>), bound by the platform; the model only writes
+# the query. Answers are model prose with citations, cleaned of narration (D18).
+tools:
+  - name: knowledge.search
+    description: >-
+      Search internal documents: policies, warranty terms, showroom SOPs and service
+      manuals. Use for "what is our policy", "how do I", "is X covered", or procedures.
+    source: knowledge
+    required_permission: knowledge:read
+    collections: [policies, sales_sop, service_manuals, manager_guidelines]
+    params:
+      query: {type: string, max_length: 200, label: Search}
+    answer_mode: llm
+    top_k: 5
+    presentation:
+      title: Sources
+      summary: "{row_count} relevant sections found."
+      empty: "I couldn't find this in the documents available to you."

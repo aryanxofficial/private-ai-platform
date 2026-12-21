@@ -81,6 +81,12 @@ class Settings(BaseSettings):
     llm_plan_max_tokens: int = 256
     llm_answer_max_tokens: int = 300
     llm_timeout_s: float = 120.0
+    # Embeddings (D17): nomic-embed-text expects task prefixes on inputs.
+    llm_embed_model: str = "nomic-embed-text"
+    embed_doc_prefix: str = "search_document: "
+    embed_query_prefix: str = "search_query: "
+    # Below this cosine similarity a chunk only counts if it also matches keywords.
+    knowledge_min_similarity: float = 0.5
 
     readiness_timeout_s: float = 2.0
 

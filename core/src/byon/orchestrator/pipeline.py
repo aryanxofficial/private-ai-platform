@@ -24,6 +24,7 @@ from byon.orchestrator.plan import Plan, plan_schema
 from byon.orchestrator.prompts import (
     answer_messages,
     correction_message,
+    document_messages,
     estimated_tokens,
     planner_messages,
 )
@@ -234,6 +235,7 @@ class Orchestrator:
             return
 
         prose_results: list[dict[str, Any]] = []
+        document_chunks: list[dict[str, Any]] = []
         sentences: list[str] = []
         for step in plan.steps:
             try:
@@ -257,6 +259,23 @@ class Orchestrator:
             if tool is None:  # invoke() succeeded, so the tool exists
                 raise RuntimeError(f"tool vanished from the registry: {step.tool}")
             args = self._tools.registry.validate_args(step.tool, step.args)
+            if tool.source == "knowledge":
+                chunks = [dict(zip(rows.columns, r, strict=True)) for r in rows.rows]
+                if not chunks and tool.presentation is not None:
+                    # Nothing relevant in the caller's collections: say so, don't generate.
+                    sentences.append(tool.presentation.empty)
+                seen: set[tuple[str, str]] = set()
+                for c in chunks:
+                    key = (c["doc_ref"], c["section"])
+                    if key not in seen:
+                        seen.add(key)
+                        yield {
+                            "type": "citation",
+                            "source": f"{c['doc_ref']} {c['title']}",
+                            "section": c["section"],
+                        }
+                document_chunks.extend(chunks)
+                continue
             shown = present(tool, args, rows.columns, rows.rows, rows.truncated, question)
             yield {
                 "type": "table",
@@ -287,16 +306,22 @@ class Orchestrator:
             run.answer.append(text)
             yield {"type": "token", "text": text}
         if prose_results:
-            async for event in self._prose(run, question, prose_results):
+            budget = self._limits.num_ctx - self._limits.answer_max_tokens - 64
+            async for event in self._prose(
+                run, answer_messages(self._assistant, question, prose_results, budget)
+            ):
+                yield event
+        if document_chunks:
+            budget = self._limits.num_ctx - self._limits.answer_max_tokens - 64
+            async for event in self._prose(
+                run, document_messages(self._assistant, question, document_chunks, budget)
+            ):
                 yield event
         await self._finish(run, outcome="answered" if run.steps_ok else "no_results")
         yield {"type": "done"}
 
-    async def _prose(
-        self, run: _Run, question: str, results: list[dict[str, Any]]
-    ) -> AsyncIterator[Event]:
+    async def _prose(self, run: _Run, messages: list[Message]) -> AsyncIterator[Event]:
         budget = self._limits.num_ctx - self._limits.answer_max_tokens - 64
-        messages = answer_messages(self._assistant, question, results, budget)
         if estimated_tokens("".join(m["content"] for m in messages)) > budget:
             yield {
                 "type": "notice",

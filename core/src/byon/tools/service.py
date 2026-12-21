@@ -67,8 +67,9 @@ class ToolFailedError(ToolCallError):
 
 
 def audit_args(tool: ToolSpec, args: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
-    """Enum, numeric and boolean values are kept (they're filters, not content). Free text
-    is replaced by a marker and goes into the event's keyed hash instead."""
+    """Enum, numeric and boolean values are kept (they're filters, not content). Free-text
+    arguments are only *named* in the audit details; their values go into the event's
+    keyed hash instead (architecture §6.10)."""
     kept: dict[str, Any] = {}
     free_text: dict[str, str] = {}
     for name, value in args.items():
@@ -76,10 +77,11 @@ def audit_args(tool: ToolSpec, args: dict[str, Any]) -> tuple[dict[str, Any], st
             continue
         spec = tool.params[name]
         if spec.type == "string" and spec.enum is None:
-            kept[name] = "[text]"
             free_text[name] = str(value)
         else:
             kept[name] = value
+    if free_text:
+        kept["text_args"] = sorted(free_text)
     return kept, (json.dumps(free_text, sort_keys=True) if free_text else None)
 
 
@@ -148,7 +150,7 @@ class ToolService:
             )
             raise ToolArgsError("invalid_args") from None
 
-        values = {**args, **bound_values(ctx.principal, tool)}
+        values = {**args, **bound_values(ctx.principal, tool, self._roles)}
         kept, free_text = audit_args(tool, args)
         try:
             result = await self._executor.run(tool, values)
@@ -157,18 +159,16 @@ class ToolService:
                 ctx, "tool.failed", name, "allow", exc.reason, {"args": kept}, free_text
             )
             raise ToolFailedError(exc.reason) from None
-        await self._event(
-            ctx,
-            "tool.executed",
-            name,
-            "allow",
-            "ok",
-            {
-                "args": kept,
-                "row_count": len(result.rows),
-                "truncated": result.truncated,
-                "duration_ms": round(result.duration_ms, 1),
-            },
-            free_text,
-        )
+        details: dict[str, Any] = {
+            "args": kept,
+            "row_count": len(result.rows),
+            "truncated": result.truncated,
+            "duration_ms": round(result.duration_ms, 1),
+        }
+        if tool.source == "knowledge":
+            # Which chunks reached the model, by ID only (architecture §6.10).
+            idx = result.columns.index("chunk_id")
+            details["chunk_ids"] = [str(r[idx]) for r in result.rows]
+            details["collections"] = values["collections"]
+        await self._event(ctx, "tool.executed", name, "allow", "ok", details, free_text)
         return result

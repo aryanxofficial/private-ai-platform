@@ -35,3 +35,5 @@ h3 { font-size: 0.95rem; margin: 4px 0 8px; }
 .filters .badge { margin-left: 0; }
 .note { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid #d29922; background: #fff8e6; font-size: 0.85rem; }
 .answer { font-weight: 500; }
+.citations { margin-top: 8px; font-size: 0.85rem; }
+.citations ul { margin: 4px 0 0; padding-left: 18px; }

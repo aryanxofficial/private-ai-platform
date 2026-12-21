@@ -23,7 +23,9 @@ def test_schema_at_head_and_readiness_checks_it(
     psql: Callable[..., Any], http: httpx.Client
 ) -> None:
     out = psql(*APP, "SELECT version_num FROM alembic_version")
-    assert out.stdout.strip() == "0001"
+    from byon.storage.migrations import HEAD_REVISION
+
+    assert out.stdout.strip() == HEAD_REVISION
     assert http.get("/api/readyz").json()["checks"]["platform_db"]["status"] == "ok"
 
 

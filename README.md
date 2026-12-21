@@ -18,7 +18,13 @@ make bootstrap   # generates ./var: local secrets, Keycloak realm with dev users
 make up          # builds and starts postgres, keycloak, api and gateway; waits until healthy
 ```
 
-Then open http://localhost:8080 and sign in as one of the dev users. Useful commands:
+Then load the documents (needs Ollama with `nomic-embed-text` on the host):
+
+```bash
+make ingest
+```
+
+Open http://localhost:8080 and sign in as one of the dev users. Useful commands:
 
 | Command | What it does |
 |---------|--------------|
@@ -61,7 +67,7 @@ docs/                    architecture, ADRs, runbooks, benchmark reports
 |-----------|-------|--------|
 | M0 | Foundations, CI, Compose stack, synthetic data, model benchmark | Done: D17 accepted ([analysis](docs/benchmarks/m0-analysis.md)) |
 | M1 | Walking skeleton with real login (database question end to end) | Acceptance passed on the Mac with qwen3:4b; review gate pending |
-| M2 | Document RAG with citations and collection ACLs | Planned |
+| M2 | Document RAG with citations and collection ACLs | In progress: ingestion, hybrid retrieval, ACLs and cited answers built; real-model acceptance on the Mac pending |
 | M3 | Fine-grained authorisation (row scopes, column masks) | Planned |
 | M4 | Service Management via REST + MCP, multi-step questions | Planned |
 | M5 | Security hardening and privacy proof | Planned |

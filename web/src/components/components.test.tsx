@@ -63,6 +63,7 @@ describe("historyPayload", () => {
       role: (i % 2 ? "assistant" : "user") as "user" | "assistant",
       text: `t${i}`,
       tables: [],
+      citations: [],
       notices: [],
     }));
     const payload = historyPayload(turns);

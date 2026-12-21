@@ -8,7 +8,6 @@ query, and typed bind parameters only.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -21,6 +20,9 @@ from sqlalchemy.types import TypeEngine
 
 from byon.config.deployment import ConnectionSpec, ToolSpec
 from byon.config.settings import read_secret_file
+from byon.domain.results import QueryResult
+
+__all__ = ["QueryResult", "SqlExecutor", "ToolExecutionError"]
 
 SQL_TYPES: dict[str, TypeEngine[Any]] = {
     "string": String(),
@@ -34,14 +36,6 @@ class ToolExecutionError(RuntimeError):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
-
-
-@dataclass(frozen=True, slots=True)
-class QueryResult:
-    columns: list[str]
-    rows: list[list[Any]]
-    truncated: bool
-    duration_ms: float
 
 
 def _json_safe(value: Any) -> Any:

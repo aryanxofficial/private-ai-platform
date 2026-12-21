@@ -10,9 +10,9 @@ identity:
       pattern: "^B[0-9]{2}$"
 roles:
   analyst:
-    permissions: [reports:read, knowledge:read:public]
+    permissions: [reports:read]
   branch_staff:
     scope_attribute: branch_id
-    permissions: [orders:read, knowledge:read:*]
+    permissions: [orders:read, knowledge:read:public, knowledge:read:internal]
   admin:
     permissions: [knowledge:manage, audit:read]

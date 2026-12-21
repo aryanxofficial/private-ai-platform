@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import json
+import math
+import re
 import socket
 import threading
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, ClassVar
 
@@ -18,6 +21,35 @@ SUV_PLAN = {
         }
     ],
 }
+
+
+DOC_WORDS = (
+    "policy",
+    "warranty",
+    "margin",
+    "discount",
+    "complain",
+    "procedure",
+    "windscreen",
+    "return",
+    "display",
+    "showroom",
+    "roadside",
+    "cancel",
+)
+
+
+def bag_of_words(text: str, dim: int = 768) -> list[float]:
+    """Deterministic stand-in embedding: hashed word counts, L2-normalised. Texts that share
+    words are close, so retrieval stays meaningful in CI without a real model."""
+    vec = [0.0] * dim
+    for word in re.findall(
+        r"[a-z0-9]+", text.lower().replace("search_document", "").replace("search_query", "")
+    ):
+        if len(word) > 2:
+            vec[zlib.crc32(word.encode()) % dim] += 1.0
+    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / norm for v in vec]
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -41,9 +73,20 @@ class _Handler(BaseHTTPRequestHandler):
         type(self).requests.append(
             {"path": self.path, "host": self.headers.get("Host"), "body": body}
         )
+        if self.path == "/api/embed":
+            vectors = [bag_of_words(t) for t in body["input"]]
+            self._send(json.dumps({"embeddings": vectors}).encode())
+            return
         if body.get("format"):
-            reply = {"message": {"content": json.dumps(SUV_PLAN)}, "done": True}
-            self._send(json.dumps(reply).encode())
+            question = body["messages"][-1]["content"].split("\n\nValues in the question")[0]
+            if any(w in question.lower() for w in DOC_WORDS):
+                step = {"tool": "knowledge.search", "args": {"query": question}}
+                plan: dict[str, Any] = {"outcome": "tools", "steps": [step]}
+            else:
+                plan = SUV_PLAN
+            self._send(
+                json.dumps({"message": {"content": json.dumps(plan)}, "done": True}).encode()
+            )
             return
         lines = [
             {"message": {"content": w + " "}, "done": False}

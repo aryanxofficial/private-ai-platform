@@ -11,7 +11,11 @@ def test_me_returns_roles_attributes_and_permissions(app_client: Any, bearer: An
     body = resp.json()
     assert body["roles"] == ["branch_staff"]
     assert body["attributes"] == {"branch_id": "B07"}
-    assert body["permissions"] == ["knowledge:read:*", "orders:read"]
+    assert body["permissions"] == [
+        "knowledge:read:internal",
+        "knowledge:read:public",
+        "orders:read",
+    ]
 
 
 def test_me_requires_bearer_token(app_client: Any) -> None:

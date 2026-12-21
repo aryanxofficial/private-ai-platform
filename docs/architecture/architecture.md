@@ -5,6 +5,9 @@
 **Target dev machine:** MacBook Air M5 (base), 16 GB unified memory, 512 GB SSD, fanless
 **Status:** Decisions D1–D16 approved 2026-12-18. All decisions are closed: O3 was resolved as D17 on 2026-12-21 after the targeted M0 run. Delivery constraint: **8 weeks maximum**, at 10–20 h/week of your time, with overnight Claude sessions (§9.1). M0 started 2026-12-18 on explicit go-ahead. Nothing is built or measured yet, so every performance number below is an estimate until Milestone 0 measures it.
 
+**Changes in v1.3**
+- M2 document Q&A: `knowledge.search` is a declared tool (`source: knowledge`) that goes through the same policy gate and audit as SQL tools. The searchable collections are the caller's permitted subset, bound by the platform. Hybrid retrieval uses rank fusion. A chunk qualifies if it is semantically close (cosine ≥ 0.5) or matches at least two of the question's terms; otherwise the reply is fixed and the model isn't called. Document answers are the only model prose, and carry citations. The audit records chunk IDs and collections, never text.
+
 **Changes in v1.2**
 - **D18** after the first manual tests with qwen3:4b (wrong tool for "how many", narration in answers, rows above the budget in the summary): answers for database tools are composed deterministically from the rows; amounts are parsed by code and the plan is checked against them; tools were redesigned as one per question shape; planner examples come from the deployment package. See ADR 0018.
 

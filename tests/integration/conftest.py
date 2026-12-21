@@ -9,6 +9,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -65,6 +66,34 @@ def http() -> httpx.Client:
             pass
         time.sleep(1)
     return client
+
+
+@pytest.fixture(scope="session")
+def ollama() -> Any:
+    """Real Ollama if one is listening on :11434 (the Mac); otherwise a fake one that the
+    gateway reaches through the same route. Yields the fake's request log, or None."""
+    from tests.integration.fake_ollama import FakeOllama, port_in_use
+
+    if port_in_use():
+        yield None
+    else:
+        with FakeOllama() as fake:
+            yield fake
+
+
+@pytest.fixture(scope="session")
+def ingested(ollama: Any) -> subprocess.CompletedProcess[str]:
+    """Ingest the deployment's documents once, as the API's own role, through the gateway."""
+    out = subprocess.run(  # noqa: S603 - fixed argv
+        [*COMPOSE, "run", "--rm", "-T", "api", "python", "-m", "byon.knowledge.ingest"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    return out
 
 
 @pytest.fixture(scope="session")

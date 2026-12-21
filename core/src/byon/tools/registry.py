@@ -70,11 +70,14 @@ class ToolRegistry:
         self._tools = dict(deployment.tools)
         self._args: dict[str, type[BaseModel]] = {}
         for name, tool in self._tools.items():
-            conn = deployment.connections[tool.connection]
-            try:
-                check_tool_sql(tool.sql, conn.allowed_relations, [*tool.params, *tool.bound_params])
-            except UnsafeSqlError as exc:
-                raise DeploymentConfigError(f"tool {name}: {exc}") from exc
+            if tool.source == "sql":
+                conn = deployment.connections[tool.connection]
+                try:
+                    check_tool_sql(
+                        tool.sql, conn.allowed_relations, [*tool.params, *tool.bound_params]
+                    )
+                except UnsafeSqlError as exc:
+                    raise DeploymentConfigError(f"tool {name}: {exc}") from exc
             self._args[name] = build_args_model(tool)
             if tool.presentation is not None:
                 for template in (tool.presentation.summary, tool.presentation.empty):

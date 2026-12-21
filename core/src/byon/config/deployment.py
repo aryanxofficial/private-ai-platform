@@ -122,16 +122,26 @@ class BoundParam(_Strict):
     attribute: str
 
 
+class CollectionSpec(_Strict):
+    description: str = Field(max_length=200)
+    classification: Literal["internal", "restricted"] = "internal"
+
+
 class ToolSpec(_Strict):
     name: str = Field(pattern=TOOL_NAME_RE)
     description: str = Field(min_length=10, max_length=300)
-    source: Literal["sql"]
+    source: Literal["sql", "knowledge"]
+    # sql tools: the permission required. knowledge tools: a nominal value; access is
+    # per collection (knowledge:read:<collection>).
     required_permission: str = Field(pattern=PERMISSION_RE.pattern)
-    connection: str
+    connection: str = ""
+    # knowledge tools: the collections it searches (filtered to the caller's permissions).
+    collections: list[str] = Field(default_factory=list)
+    top_k: int = Field(default=5, ge=1, le=10)
     params: dict[str, ParamSpec] = Field(default_factory=dict)
     required: list[str] = Field(default_factory=list)
     bound_params: dict[str, BoundParam] = Field(default_factory=dict)
-    sql: str
+    sql: str = ""
     max_rows: int = Field(default=50, ge=1, le=200)
     timeout_s: float = Field(default=5.0, gt=0, le=10)
     # Display labels and formats for result columns; columns not listed are shown as text.
@@ -151,6 +161,17 @@ class ToolSpec(_Strict):
         bad = [n for n in names if not re.match(IDENT_RE, n)]
         if bad:
             raise ValueError(f"{self.name}: invalid parameter names {bad}")
+        if self.source == "sql" and (not self.sql or not self.connection or self.collections):
+            raise ValueError(f"{self.name}: sql tools need sql and connection, and no collections")
+        if self.source == "knowledge":
+            if self.sql or self.connection or not self.collections or self.bound_params:
+                raise ValueError(
+                    f"{self.name}: knowledge tools need collections and no sql/connection"
+                )
+            if set(self.params) != {"query"} or self.answer_mode != "llm":
+                raise ValueError(
+                    f"{self.name}: knowledge tools take one 'query' param and answer_mode llm"
+                )
         return self
 
 
@@ -206,6 +227,7 @@ class DeploymentConfig(_Strict):
     roles: dict[str, RoleSpec]
     connections: dict[str, ConnectionSpec] = Field(default_factory=dict)
     tools: dict[str, ToolSpec] = Field(default_factory=dict)
+    collections: dict[str, CollectionSpec] = Field(default_factory=dict)
     assistant: AssistantSpec = Field(default_factory=AssistantSpec)
 
     @model_validator(mode="after")
@@ -246,6 +268,8 @@ def load_deployment(directory: Path) -> DeploymentConfig:
                 raise DeploymentConfigError(f"{path}: missing or duplicate tool name {name!r}")
             tools[name] = entry
     raw["tools"] = tools
+    if (config_dir / "collections.yaml").exists():
+        raw["collections"] = _read_yaml(config_dir / "collections.yaml").get("collections", {})
     try:
         return DeploymentConfig.model_validate(raw)
     except ValueError as exc:

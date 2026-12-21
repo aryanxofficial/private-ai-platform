@@ -50,9 +50,12 @@ def test_visible_tools_follow_permissions(setup: Any) -> None:
     svc, _, _ = setup
     assert [t.name for t in svc.visible(principal("analyst"))] == ["reports.summary"]
     staff = [t.name for t in svc.visible(principal("branch_staff", branch_id="B07"))]
-    assert staff == ["orders.search", "orders.for_my_branch"]
+    assert staff == ["docs.search", "orders.search", "orders.for_my_branch"]
     # Scoped tool hidden when the scope attribute is missing.
-    assert [t.name for t in svc.visible(principal("branch_staff"))] == ["orders.search"]
+    assert [t.name for t in svc.visible(principal("branch_staff"))] == [
+        "docs.search",
+        "orders.search",
+    ]
     assert svc.visible(principal()) == []
 
 
@@ -72,7 +75,7 @@ def test_allowed_call_executes_and_is_audited(setup: Any) -> None:
     assert types == ["policy.decision", "tool.executed"]
     executed = audit.rows[-1]
     details = json.loads(executed["details"])
-    assert details["args"] == {"status": "open", "max_total": 500, "note": "[text]"}
+    assert details["args"] == {"status": "open", "max_total": 500, "text_args": ["note"]}
     assert details["row_count"] == 2
     assert "SECRET-NOTE" not in json.dumps(audit.rows, default=str)
     assert executed["content_hmac"]  # free text kept only as a keyed hash

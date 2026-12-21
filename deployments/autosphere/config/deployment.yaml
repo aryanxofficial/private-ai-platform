@@ -47,5 +47,9 @@ assistant:
       steps: [{tool: inventory.stock_summary, args: {group_by: dealership}}]
     - question: "Where can I find a Summit?"
       steps: [{tool: inventory.vehicle_availability, args: {model_name: Summit}}]
+    - question: "What is our vehicle return policy?"
+      steps: [{tool: knowledge.search, args: {query: vehicle return policy}}]
+    - question: "How often should a CNG car be serviced?"
+      steps: [{tool: knowledge.search, args: {query: CNG service interval}}]
     - question: "What will the weather be tomorrow?"
       outcome: out_of_scope

@@ -48,4 +48,8 @@ def test_tools_pass_the_sql_guard_and_match_permissions() -> None:
     registry = ToolRegistry(cfg)  # raises if any tool's SQL is unsafe
     perms = {p for r in cfg.roles.values() for p in r.permissions}
     for tool in registry:
-        assert tool.required_permission in perms, tool.name
+        if tool.source == "knowledge":
+            for collection in tool.collections:
+                assert f"knowledge:read:{collection}" in perms, collection
+        else:
+            assert tool.required_permission in perms, tool.name

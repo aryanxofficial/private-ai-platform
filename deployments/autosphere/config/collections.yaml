@@ -1,0 +1,15 @@
+# Document collections (architecture §5.2, §6.5). Reading a collection needs the
+# permission knowledge:read:<name> (roles.yaml). Files live in knowledge/<name>/.
+collections:
+  policies:
+    description: Customer-facing policies (returns, warranty, roadside assistance, data handling)
+    classification: internal
+  sales_sop:
+    description: Showroom and sales standard operating procedures
+    classification: internal
+  service_manuals:
+    description: Service manuals and workshop procedures
+    classification: internal
+  manager_guidelines:
+    description: Restricted guidance for dealership managers (discounts, margins)
+    classification: restricted

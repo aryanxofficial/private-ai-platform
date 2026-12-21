@@ -29,9 +29,11 @@ def test_visible_tools_by_role(
         "inventory.search_vehicles",
         "inventory.stock_summary",
         "inventory.vehicle_availability",
+        "knowledge.search",
     }
     assert admin == []  # separation of duties: no business data for platform admins
-    assert service == []  # service advisors get service tools in M4, not inventory
+    # Service advisors get documents now and service tools in M4, but no inventory.
+    assert {t["name"] for t in service} == {"knowledge.search"}
 
 
 def test_suvs_under_15_lakh_match_sql_oracle(
@@ -144,7 +146,7 @@ def test_executed_call_audit_is_redacted(
     ).stdout.strip()
     details, has_hmac = out.rsplit("|", 1)
     parsed = json.loads(details)
-    assert parsed["args"] == {"body_type": "Sedan", "city": "[text]"}
+    assert parsed["args"] == {"body_type": "Sedan", "text_args": ["city"]}
     assert parsed["row_count"] == resp.json()["row_count"]
     assert "Pune" not in details
     assert has_hmac == "t"

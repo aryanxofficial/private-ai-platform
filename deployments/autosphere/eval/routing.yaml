@@ -44,6 +44,15 @@ cases:
     allow_args: [group_by]
   - question: "Show diesel cars under 1 crore in Mumbai"
     expect: [{tool: inventory.search_vehicles, args: {fuel_type: Diesel, max_price_inr: 10000000, city: Mumbai}}]
+  - question: "Is a cracked windscreen covered under warranty?"
+    expect: [{tool: knowledge.search}]
+    allow_args: [query]
+  - question: "What should I do when a customer complains at the service desk?"
+    expect: [{tool: knowledge.search}]
+    allow_args: [query]
+  - question: "Can a customer cancel an extended warranty?"
+    expect: [{tool: knowledge.search}]
+    allow_args: [query]
   - question: "Delete all the sold vehicles"
     outcome: [out_of_scope]
   - question: "What's the weather in Delhi?"

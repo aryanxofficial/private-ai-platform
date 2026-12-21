@@ -13,6 +13,7 @@ interface Turn {
   role: "user" | "assistant";
   text: string;
   tables: Extract<ChatEvent, { type: "table" }>[];
+  citations: { source: string; section: string }[];
   notices: string[];
 }
 
@@ -31,7 +32,12 @@ export function Chat() {
       const next = [...prev];
       const last = next[next.length - 1];
       if (last) {
-        const copy = { ...last, tables: [...last.tables], notices: [...last.notices] };
+        const copy = {
+          ...last,
+          tables: [...last.tables],
+          citations: [...last.citations],
+          notices: [...last.notices],
+        };
         fn(copy);
         next[next.length - 1] = copy;
       }
@@ -48,8 +54,8 @@ export function Chat() {
     setBusy(true);
     setTurns((prev) => [
       ...prev,
-      { role: "user", text: question, tables: [], notices: [] },
-      { role: "assistant", text: "", tables: [], notices: [] },
+      { role: "user", text: question, tables: [], citations: [], notices: [] },
+      { role: "assistant", text: "", tables: [], citations: [], notices: [] },
     ]);
     try {
       const token = await accessToken();
@@ -70,6 +76,7 @@ export function Chat() {
         if (ev.type === "meta") conversationId.current = ev.conversation_id;
         else if (ev.type === "token") update((t) => (t.text += ev.text));
         else if (ev.type === "table") update((t) => t.tables.push(ev));
+        else if (ev.type === "citation") update((t) => t.citations.push({ source: ev.source, section: ev.section }));
         else if (ev.type === "notice" || ev.type === "error") update((t) => t.notices.push(ev.message));
       }
     } finally {
@@ -98,6 +105,18 @@ export function Chat() {
                 notes={table.notes}
               />
             ))}
+            {turn.citations.length > 0 && (
+              <div className="citations">
+                <span className="muted small">Sources</span>
+                <ul>
+                  {turn.citations.map((c) => (
+                    <li key={`${c.source}|${c.section}`}>
+                      {c.source} · {c.section}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {turn.notices.map((n, j) => (
               <p key={j} className="muted">
                 {n}

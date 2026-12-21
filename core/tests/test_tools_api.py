@@ -9,9 +9,9 @@ def test_list_shows_only_permitted_tools(app_client: Any, bearer: Any) -> None:
     with app_client() as c:
         staff = c.get("/v1/tools", headers=bearer()).json()
         analyst = c.get("/v1/tools", headers=bearer(groups=["/acme/analysts"])).json()
-    assert [t["name"] for t in staff] == ["orders.search", "orders.for_my_branch"]
+    assert [t["name"] for t in staff] == ["docs.search", "orders.search", "orders.for_my_branch"]
     assert [t["name"] for t in analyst] == ["reports.summary"]
-    assert "branch" not in str(staff[1]["parameters"])
+    assert "branch" not in str(staff[2]["parameters"])
 
 
 def test_invoke_disabled_by_default(app_client: Any, bearer: Any) -> None:
