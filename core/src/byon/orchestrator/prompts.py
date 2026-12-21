@@ -47,14 +47,18 @@ def _hints(hints: Sequence[str]) -> str:
 
 def _examples(tools: list[ToolSpec], assistant: AssistantSpec) -> str:
     """Worked examples whose tools are all visible to this caller."""
-    names = {t.name for t in tools}
+    by_name = {t.name: t for t in tools}
     lines = []
     for ex in assistant.examples:
-        if all(s.tool in names for s in ex.steps):
-            plan = {
-                "outcome": ex.outcome,
-                "steps": [{"tool": s.tool, "args": s.args} for s in ex.steps],
-            }
+        if all(s.tool in by_name for s in ex.steps):
+            # Arguments in schema order: constrained decoding emits properties in that
+            # order, so an example in another order teaches the model to skip filters.
+            steps = []
+            for s in ex.steps:
+                order = list(by_name[s.tool].params)
+                args = {k: s.args[k] for k in sorted(s.args, key=order.index)}
+                steps.append({"tool": s.tool, "args": args})
+            plan = {"outcome": ex.outcome, "steps": steps}
             compact = json.dumps(plan, ensure_ascii=False, separators=(",", ":"))
             lines.append(f"Q: {ex.question}\nA: {compact}")
     return "\n".join(lines)

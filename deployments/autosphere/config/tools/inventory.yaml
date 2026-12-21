@@ -9,7 +9,11 @@
 x-filters: &filters
   body_type: {type: string, enum: [Hatchback, Sedan, SUV, MUV, Pickup], label: Body type}
   fuel_type: {type: string, enum: [Petrol, Diesel, EV, Hybrid, CNG], label: Fuel}
-  model_name: {type: string, max_length: 40, pattern: "^[A-Za-z0-9 .-]+$", label: Model}
+  # A closed list, so constrained output can only produce a real model name.
+  model_name:
+    type: string
+    enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
+    label: Model
   min_price_inr:
     {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price from, format: inr, quantity: amount_inr}
   max_price_inr:
@@ -71,10 +75,22 @@ tools:
     source: sql
     required_permission: inventory:read
     connection: autosphere_biz
+    # group_by first: constrained output follows schema order, and the model states the
+    # grouping before the filters (eval finding, 2026-12-21).
     params:
-      <<: *filters
       group_by:
         {type: string, enum: [body_type, fuel_type, model, dealership, city], label: Grouped by}
+      body_type: {type: string, enum: [Hatchback, Sedan, SUV, MUV, Pickup], label: Body type}
+      fuel_type: {type: string, enum: [Petrol, Diesel, EV, Hybrid, CNG], label: Fuel}
+      model_name:
+        type: string
+        enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
+        label: Model
+      min_price_inr:
+        {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price from, format: inr, quantity: amount_inr}
+      max_price_inr:
+        {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price up to, format: inr, quantity: amount_inr}
+      city: {type: string, max_length: 60, pattern: "^[A-Za-z .-]+$", label: City}
     sql: |
       SELECT CASE CAST(:group_by AS text)
                WHEN 'body_type' THEN body_type

@@ -167,8 +167,9 @@ class ToolService:
         }
         if tool.source == "knowledge":
             # Which chunks reached the model, by ID only (architecture §6.10).
-            idx = result.columns.index("chunk_id")
-            details["chunk_ids"] = [str(r[idx]) for r in result.rows]
+            if "chunk_id" in result.columns:
+                idx = result.columns.index("chunk_id")
+                details["chunk_ids"] = [str(r[idx]) for r in result.rows]
             details["collections"] = values["collections"]
         await self._event(ctx, "tool.executed", name, "allow", "ok", details, free_text)
         return result

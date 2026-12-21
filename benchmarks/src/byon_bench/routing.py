@@ -24,6 +24,7 @@ import yaml
 
 from byon.config.deployment import DeploymentConfig, ToolSpec, load_deployment
 from byon.domain.principal import Principal
+from byon.knowledge.store import COLUMNS as KNOWLEDGE_COLUMNS
 from byon.llm.ollama import OllamaProvider
 from byon.orchestrator.pipeline import ChatLimits, Orchestrator
 from byon.tools.registry import ToolRegistry
@@ -36,8 +37,10 @@ class _RecordingExecutor:
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
     async def run(self, tool: ToolSpec, values: dict[str, Any]) -> QueryResult:
-        self.calls.append((tool.name, {k: v for k, v in values.items() if v is not None}))
-        return QueryResult(list(tool.columns) or ["value"], [], False, 0.0)
+        recorded = {k: v for k, v in values.items() if v is not None and k != "collections"}
+        self.calls.append((tool.name, recorded))
+        columns = list(KNOWLEDGE_COLUMNS) if tool.source == "knowledge" else list(tool.columns)
+        return QueryResult(columns or ["value"], [], False, 0.0)
 
 
 class _NullAudit:

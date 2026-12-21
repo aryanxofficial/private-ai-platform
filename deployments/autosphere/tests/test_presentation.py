@@ -65,7 +65,7 @@ def test_how_many_suvs_answer_is_a_count() -> None:
     shown = present(
         tool, args, ["group_value", "units_available", "variants"], [["SUV", 412, 12]], False, ""
     )
-    assert shown.text == "412 units in stock match (Body type: SUV, Grouped by: body_type)."
+    assert shown.text == "412 units in stock match (Grouped by: body_type, Body type: SUV)."
 
 
 def test_amounts_parsed() -> None:
@@ -74,3 +74,38 @@ def test_amounts_parsed() -> None:
     assert [x.value for x in extract("between 6.5 lakh and 9 lakhs", q)] == [650000, 900000]
     assert [x.value for x in extract("under 1.2 crore", q)] == [12000000]
     assert extract("a 15L engine with 1500 cc", q) == []
+
+
+def test_planner_examples_follow_schema_property_order() -> None:
+    """Constrained decoding emits properties in schema order. An example written in a
+    different order taught the model to drop filters (Mac eval, 2026-12-21)."""
+    import json
+
+    from byon.orchestrator.prompts import planner_messages
+
+    tools = list(REG)
+    system = planner_messages(tools, CFG.assistant, [], "q")[0]["content"]
+    by_name = {t.name: t for t in tools}
+    for line in system.split("\n"):
+        if not line.startswith("A: "):
+            continue
+        for step in json.loads(line[3:])["steps"]:
+            order = list(by_name[step["tool"]].params)
+            keys = list(step["args"])
+            assert keys == sorted(keys, key=order.index), line
+
+
+def test_stock_summary_states_grouping_first_and_models_are_closed() -> None:
+    from byon.tools.registry import llm_schema
+
+    tool = REG.get("inventory.stock_summary")
+    assert tool is not None
+    assert next(iter(llm_schema(tool)["properties"])) == "group_by"
+    for name in (
+        "inventory.search_vehicles",
+        "inventory.stock_summary",
+        "inventory.vehicle_availability",
+    ):
+        spec = REG.get(name)
+        assert spec is not None
+        assert "Nimbus EV" in (spec.params["model_name"].enum or [])

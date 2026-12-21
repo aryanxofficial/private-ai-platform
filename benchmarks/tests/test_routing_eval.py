@@ -21,7 +21,12 @@ class _Planner(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         question = body["messages"][-1]["content"]
-        if "How many SUVs" in question:
+        if "return policy" in question:
+            plan = {
+                "outcome": "tools",
+                "steps": [{"tool": "knowledge.search", "args": {"query": "returns"}}],
+            }
+        elif "How many SUVs" in question:
             plan = {
                 "outcome": "tools",
                 "steps": [{"tool": "inventory.stock_summary", "args": {"body_type": "SUV"}}],
@@ -51,6 +56,9 @@ def test_routing_eval_scores_real_pipeline(tmp_path: Path) -> None:
         "    expect: [{tool: inventory.stock_summary, args: {body_type: SUV}}]\n"
         "  - question: Which dealerships have the Cascade?\n"
         "    expect: [{tool: inventory.vehicle_availability, args: {model_name: Cascade}}]\n"
+        "  - question: What is our return policy?\n"
+        "    expect: [{tool: knowledge.search}]\n"
+        "    allow_args: [query]\n"
         "  - question: Anything\n"
         "    role: platform_admin\n"
         "    attributes: {}\n"
@@ -72,9 +80,9 @@ def test_routing_eval_scores_real_pipeline(tmp_path: Path) -> None:
         )
     finally:
         server.shutdown()
-    assert [r.ok for r in results] == [True, False, True]
+    assert [r.ok for r in results] == [True, False, True, True]  # knowledge case: no crash
     assert "wrong tool" in results[1].reason
-    assert results[2].outcome == "no_tools"
+    assert results[3].outcome == "no_tools"
 
 
 def test_shipped_eval_cases_reference_real_tools() -> None:
