@@ -147,6 +147,34 @@ class BoundParam(_Strict):
     attribute: str
 
 
+REMOTE_TOOL_RE = r"^[A-Za-z][A-Za-z0-9_\-]{0,63}$"
+PIN_RE = r"^sha256:[0-9a-f]{64}$"
+
+
+class McpServerSpec(_Strict):
+    """An approved MCP server (architecture §6.5). Only the tools listed here can be used,
+    and each is pinned to the SHA-256 of its name and input schema: if the server starts
+    advertising a different schema, the tool is disabled until the pin is reviewed."""
+
+    url: str = Field(pattern=r"^https?://[A-Za-z0-9.\-]+(:[0-9]{1,5})?(/[A-Za-z0-9._\-]*)*$")
+    token_secret: str = Field(pattern=IDENT_RE)
+    timeout_s: float = Field(default=5.0, gt=0, le=15)
+    max_response_bytes: int = Field(default=262_144, ge=1024, le=2_097_152)
+    tools: dict[
+        Annotated[str, Field(pattern=REMOTE_TOOL_RE)], Annotated[str, Field(pattern=PIN_RE)]
+    ] = Field(min_length=1)
+
+
+class Precondition(_Strict):
+    """A data-dependent check run through the same gate, as the same caller, before the
+    tool itself: if ``tool`` returns no rows (or the caller may not use it), the tool
+    answers with an empty result instead of running. ``args`` maps the precondition
+    tool's parameters to this tool's (required) parameters."""
+
+    tool: str = Field(pattern=TOOL_NAME_RE)
+    args: dict[str, str] = Field(min_length=1)
+
+
 class CollectionSpec(_Strict):
     description: str = Field(max_length=200)
     classification: Literal["internal", "restricted"] = "internal"
@@ -155,11 +183,15 @@ class CollectionSpec(_Strict):
 class ToolSpec(_Strict):
     name: str = Field(pattern=TOOL_NAME_RE)
     description: str = Field(min_length=10, max_length=300)
-    source: Literal["sql", "knowledge"]
+    source: Literal["sql", "knowledge", "mcp"]
     # sql tools: the permission required. knowledge tools: a nominal value; access is
     # per collection (knowledge:read:<collection>).
     required_permission: str = Field(pattern=PERMISSION_RE.pattern)
     connection: str = ""
+    # mcp tools: the approved server and the remote tool name on it.
+    server: str = ""
+    remote_tool: str = ""
+    precondition: Precondition | None = None
     # knowledge tools: the collections it searches (filtered to the caller's permissions).
     collections: list[str] = Field(default_factory=list)
     top_k: int = Field(default=5, ge=1, le=10)
@@ -193,10 +225,38 @@ class ToolSpec(_Strict):
         bad = [n for n in names if not re.match(IDENT_RE, n)]
         if bad:
             raise ValueError(f"{self.name}: invalid parameter names {bad}")
-        if self.source == "sql" and (not self.sql or not self.connection or self.collections):
+        if self.source == "sql" and (
+            not self.sql or not self.connection or self.collections or self.server
+        ):
             raise ValueError(f"{self.name}: sql tools need sql and connection, and no collections")
+        if self.source == "mcp" and (
+            not self.server
+            or not self.remote_tool
+            or self.sql
+            or self.connection
+            or self.collections
+            or not self.columns
+        ):
+            raise ValueError(
+                f"{self.name}: mcp tools need server, remote_tool and columns, and no sql"
+            )
+        if self.source != "mcp" and (self.server or self.remote_tool):
+            raise ValueError(f"{self.name}: server/remote_tool are only for mcp tools")
+        if self.precondition:
+            unknown = set(self.precondition.args.values()) - set(self.required)
+            if unknown:
+                raise ValueError(
+                    f"{self.name}: precondition args must map to required params, "
+                    f"not {sorted(unknown)}"
+                )
         if self.source == "knowledge":
-            if self.sql or self.connection or not self.collections or self.bound_params:
+            if (
+                self.sql
+                or self.connection
+                or not self.collections
+                or self.bound_params
+                or self.precondition
+            ):
                 raise ValueError(
                     f"{self.name}: knowledge tools need collections and no sql/connection"
                 )
@@ -264,6 +324,7 @@ class DeploymentConfig(_Strict):
     connections: dict[str, ConnectionSpec] = Field(default_factory=dict)
     tools: dict[str, ToolSpec] = Field(default_factory=dict)
     collections: dict[str, CollectionSpec] = Field(default_factory=dict)
+    mcp_servers: dict[str, McpServerSpec] = Field(default_factory=dict)
     assistant: AssistantSpec = Field(default_factory=AssistantSpec)
 
     @model_validator(mode="after")
@@ -280,6 +341,26 @@ class DeploymentConfig(_Strict):
         for tool in self.tools.values():
             if tool.source == "sql" and tool.connection not in self.connections:
                 raise ValueError(f"tool {tool.name}: unknown connection {tool.connection!r}")
+            if tool.source == "mcp":
+                server = self.mcp_servers.get(tool.server)
+                if server is None:
+                    raise ValueError(f"tool {tool.name}: unknown mcp server {tool.server!r}")
+                if tool.remote_tool not in server.tools:
+                    raise ValueError(
+                        f"tool {tool.name}: {tool.remote_tool!r} is not approved on {tool.server}"
+                    )
+            if tool.precondition:
+                pre = self.tools.get(tool.precondition.tool)
+                if pre is None or pre.name == tool.name or pre.precondition:
+                    raise ValueError(
+                        f"tool {tool.name}: precondition must name another tool without one"
+                    )
+                if not set(tool.precondition.args) <= set(pre.params) or not set(
+                    pre.required
+                ) <= set(tool.precondition.args):
+                    raise ValueError(
+                        f"tool {tool.name}: precondition args do not match {pre.name}'s params"
+                    )
             if unknown_collections := set(tool.collections) - set(self.collections):
                 raise ValueError(
                     f"tool {tool.name}: unknown collections {sorted(unknown_collections)}"
@@ -319,6 +400,8 @@ def load_deployment(directory: Path) -> DeploymentConfig:
                 raise DeploymentConfigError(f"{path}: missing or duplicate tool name {name!r}")
             tools[name] = entry
     raw["tools"] = tools
+    if (config_dir / "mcp_servers.yaml").exists():
+        raw["mcp_servers"] = _read_yaml(config_dir / "mcp_servers.yaml").get("mcp_servers", {})
     if (config_dir / "collections.yaml").exists():
         raw["collections"] = _read_yaml(config_dir / "collections.yaml").get("collections", {})
     try:

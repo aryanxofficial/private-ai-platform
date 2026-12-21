@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     secrets_dir: Path = Path("/run/secrets")
     # Direct tool invocation for development and tests; same policy gate as the orchestrator.
     enable_tool_api: bool = False
+    # How often MCP schema pins are re-checked in the background (they are also checked
+    # on every call; this only hides tools that would fail).
+    mcp_verify_interval_s: float = Field(default=300.0, ge=5, le=3600)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["json", "console"] = "json"
 

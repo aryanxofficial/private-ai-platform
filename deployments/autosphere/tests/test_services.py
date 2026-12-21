@@ -91,3 +91,24 @@ def test_mcp_endpoint_requires_platform_token(secrets: None) -> None:
         client.post("/mcp", json=body, headers={"Authorization": "Bearer nope"}).status_code == 401
     )
     assert client.get("/healthz").status_code == 200
+
+
+def test_configured_pins_match_the_mcp_server() -> None:
+    """mcp_servers.yaml pins what this package's server advertises, and every service tool
+    is compatible with it. Changing the server without reviewing the pin fails here."""
+    from byon.config.deployment import load_deployment
+    from byon.integrations.mcp_client import check_compatible, schema_pin
+
+    deployment = load_deployment(Path(__file__).resolve().parents[1])
+
+    async def listing() -> dict[str, dict[str, Any]]:
+        async with Client(mcp_server.build_server(FakeAPI())) as client:  # type: ignore[arg-type]
+            return {t.name: dict(t.input_schema) for t in (await client.list_tools()).tools}
+
+    schemas = asyncio.run(listing())
+    server = deployment.mcp_servers["autosphere_service"]
+    assert {name: schema_pin(name, schemas[name]) for name in server.tools} == server.tools
+    mcp_tools = [t for t in deployment.tools.values() if t.source == "mcp"]
+    assert {t.remote_tool for t in mcp_tools} == set(server.tools)
+    for tool in mcp_tools:
+        assert check_compatible(tool, schemas[tool.remote_tool]) is None, tool.name

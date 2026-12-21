@@ -34,6 +34,11 @@ class Executor(Protocol):
     async def run(self, tool: ToolSpec, values: dict[str, Any]) -> QueryResult: ...
 
 
+def _available(executor: Executor, tool: ToolSpec) -> bool:
+    check = getattr(executor, "available", None)
+    return True if check is None else bool(check(tool))
+
+
 @dataclass(frozen=True, slots=True)
 class ToolContext:
     principal: Principal
@@ -106,7 +111,29 @@ class ToolService:
         self._roles = roles
 
     def visible(self, principal: Principal) -> list[ToolSpec]:
-        return visible_tools(principal, self.registry, self._roles)
+        """Tools the caller may use and that can run now (e.g. an MCP tool whose schema
+        pin no longer matches is hidden from the planner until it is reviewed)."""
+        return [
+            t
+            for t in visible_tools(principal, self.registry, self._roles)
+            if _available(self._executor, t)
+        ]
+
+    async def _precondition_met(
+        self, tool: ToolSpec, args: dict[str, Any], ctx: ToolContext
+    ) -> bool:
+        """Runs the precondition tool through this same gate, as the same caller. Denied or
+        empty means "not met"; a failing data source is an error, not an empty answer."""
+        if tool.precondition is None:
+            return True
+        pre_args = {k: args[v] for k, v in tool.precondition.args.items()}
+        try:
+            result = await self.invoke(tool.precondition.tool, pre_args, ctx)
+        except ToolFailedError:
+            raise ToolFailedError("precondition_failed") from None
+        except ToolCallError:
+            return False
+        return bool(result.rows)
 
     async def _event(
         self,
@@ -159,6 +186,18 @@ class ToolService:
 
         values = {**args, **bound_values(ctx.principal, tool, self._roles)}
         kept, free_text = audit_args(tool, args)
+        if tool.precondition and not await self._precondition_met(tool, args, ctx):
+            # Same answer whether the record doesn't exist or is outside the caller's scope.
+            await self._event(
+                ctx,
+                "tool.skipped",
+                name,
+                "deny",
+                "precondition_unmet",
+                {"args": kept, "precondition": tool.precondition.tool},
+                free_text,
+            )
+            return QueryResult(list(tool.columns), [], False, 0.0)
         try:
             result = await self._executor.run(tool, values)
         except ToolExecutionError as exc:

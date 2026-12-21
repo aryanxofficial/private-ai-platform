@@ -1,0 +1,90 @@
+# Service Management tools (M4), served by the AutoSphere MCP server. The platform gate is
+# the same as for SQL tools: permission, validated arguments, platform-bound row scope
+# (the appointment's dealership), audit. The model never sets scope_all/scope_value.
+#
+# service.get_history also has a precondition: the customer must be visible to the caller
+# in CRM (crm.get_customer under their own scope). A customer outside that scope gets the
+# same neutral empty answer as one that doesn't exist.
+
+tools:
+  - name: service.get_history
+    description: >-
+      Service history of one customer by customer ID (like C1024): past and open
+      appointments, the work done and what it cost.
+    source: mcp
+    server: autosphere_service
+    remote_tool: get_service_history
+    required_permission: service:read
+    params:
+      customer_id: {type: string, pattern: "^C[0-9]{4}$", label: Customer}
+    required: [customer_id]
+    row_scope: {attribute: dealership_id}
+    precondition:
+      tool: crm.get_customer
+      args: {customer_id: customer_id}
+    max_rows: 50
+    columns:
+      appointment_id: {label: Appointment}
+      scheduled_for: {label: Date, format: date}
+      dealership_name: {label: Dealership}
+      service_type: {label: Service}
+      status: {label: Status}
+      work_done: {label: Work done}
+      cost_inr: {label: Cost, format: inr}
+    presentation:
+      title: Service history
+      summary: >-
+        {row_count} service visits match ({filters}), from {min:scheduled_for} to
+        {max:scheduled_for}; {total:cost_inr} billed in total.
+      empty: "No service history matches ({filters}) within your access."
+      notes:
+        - Costs are the billed repair lines of each visit.
+
+  - name: service.list_open_appointments
+    description: >-
+      List open service appointments (pending, scheduled, in progress or awaiting parts),
+      optionally only one status.
+    source: mcp
+    server: autosphere_service
+    remote_tool: list_open_appointments
+    required_permission: service:read
+    params:
+      status:
+        type: string
+        enum: [pending, scheduled, in_progress, awaiting_parts]
+        label: Status
+    row_scope: {attribute: dealership_id}
+    max_rows: 50
+    columns:
+      appointment_id: {label: Appointment}
+      customer_id: {label: Customer}
+      dealership_name: {label: Dealership}
+      service_type: {label: Service}
+      status: {label: Status}
+      scheduled_for: {label: Date, format: date}
+    presentation:
+      title: Open service appointments
+      summary: "{row_count} open appointments match ({filters})."
+      empty: "No open appointments match ({filters}) within your access."
+
+  - name: service.backlog_by_dealership
+    description: >-
+      Count open service appointments per dealership, split by status (the service
+      backlog).
+    source: mcp
+    server: autosphere_service
+    remote_tool: service_backlog
+    required_permission: service:read
+    row_scope: {attribute: dealership_id}
+    max_rows: 50
+    columns:
+      dealership_name: {label: Dealership}
+      open_total: {label: Open, format: integer}
+      pending: {label: Pending, format: integer}
+      scheduled: {label: Scheduled, format: integer}
+      in_progress: {label: In progress, format: integer}
+      awaiting_parts: {label: Awaiting parts, format: integer}
+    presentation:
+      title: Service backlog
+      summary: "{total:open_total} open appointments across {row_count} dealerships."
+      empty: "No service backlog within your access."

@@ -117,6 +117,11 @@ def _render(
         if name == "value":
             i = index.get(col)
             return format_value(rows[0][i] if rows and i is not None else None, fmt)
+        if fmt == "date" and name in ("min", "max"):
+            # ISO dates (as tools return them) order correctly as strings.
+            i = index.get(col)
+            dates = [str(r[i]) for r in rows if i is not None and r[i] is not None]
+            return (min if name == "min" else max)(dates) if dates else NO_VALUE
         values = numbers(col)
         if not values:
             return NO_VALUE
