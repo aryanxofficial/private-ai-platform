@@ -11,7 +11,7 @@ from __future__ import annotations
 from alembic import op
 from sqlalchemy import text
 
-from byon.audit.chain import iter_chain
+from byon.domain.audit_chain import iter_chain
 
 revision = "0003"
 down_revision = "0002"
