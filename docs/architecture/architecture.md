@@ -5,6 +5,9 @@
 **Target dev machine:** MacBook Air M5 (base), 16 GB unified memory, 512 GB SSD, fanless
 **Status:** Decisions D1–D16 approved 2026-12-18. All decisions are closed: O3 was resolved as D17 on 2026-12-21 after the targeted M0 run. Delivery constraint: **8 weeks maximum**, at 10–20 h/week of your time, with overnight Claude sessions (§9.1). M0 started 2026-12-18 on explicit go-ahead. Nothing is built or measured yet, so every performance number below is an estimate until Milestone 0 measures it.
 
+**Changes in v1.4**
+- D19 ([ADR 0019](../adr/0019-mcp-tools-pinned-in-config-through-the-same-gate.md)): MCP pins live in the deployment's reviewed `mcp_servers.yaml` (not the platform DB) and are checked on every call; generic tool preconditions; `on_behalf_of` deferred. §6.6 updated.
+
 **Changes in v1.3**
 - M2 document Q&A: `knowledge.search` is a declared tool (`source: knowledge`) that goes through the same policy gate and audit as SQL tools. The searchable collections are the caller's permitted subset, bound by the platform. Hybrid retrieval uses rank fusion. A chunk qualifies if it is semantically close (cosine ≥ 0.5) or matches at least two of the question's terms; otherwise the reply is fixed and the model isn't called. Document answers are the only model prose, and carry citations. The audit records chunk IDs and collections, never text.
 
@@ -691,11 +694,12 @@ Keycloak only **authenticates** users and supplies identity claims. Every permis
 Retrieval *requires* an `allowed_collections` argument computed by Policy. The knowledge module has no code path that searches without it, and a unit test asserts this. Citations only reference chunks the user could retrieve. The test corpus includes a **restricted** collection (e.g. "Dealer margin and discount authority guidelines" for managers only) with a canary sentence. Tests assert it never appears for other roles.
 
 ### 6.6 MCP permissions
-- MCP servers are registered in deployment config with: URL, transport (Streamable HTTP), the credential reference, and an **explicit tool allowlist** with **pinned schema hashes**.
-- At startup and on reconnect: `list_tools` → each tool must be on the allowlist and match its pinned hash. Otherwise the tool, or the whole server, is disabled and an audit event is raised. This defends against tool-definition changes ("rug pull") and against injected tool descriptions.
+- MCP servers are registered in deployment config (`mcp_servers.yaml`) with: URL, transport (Streamable HTTP), the credential reference, and an **explicit tool allowlist** with **pinned schema hashes** (D19: pins are reviewed config, not DB rows).
+- On every call (same session) and every 5 minutes in the background: `list_tools` → the tool must be on the allowlist, match its pinned hash and accept exactly the arguments the platform sends. Otherwise the tool is disabled, hidden from the planner and an audit event is raised. This defends against tool-definition changes ("rug pull") and against injected tool descriptions.
+- Data-dependent rules are generic **preconditions** (another tool, same caller, same gate, must return rows), e.g. customer service history requires the customer to be visible in CRM.
 - Tool *descriptions* shown to the LLM come from **our config**, not from the server. Untrusted servers can't inject prompts through descriptions.
 - MCP results are validated against an output schema, size-capped, and treated as untrusted content.
-- The platform never forwards the user's JWT to MCP servers. They get their own least-privilege service credential plus platform-set `on_behalf_of` / scope arguments, and they enforce scope themselves as well (defence in depth).
+- The platform never forwards the user's JWT to MCP servers. They get their own least-privilege service credential plus platform-set scope arguments, and they enforce scope themselves as well (defence in depth). `on_behalf_of` is deferred (D19).
 - MCP servers run on an internal network with no internet egress.
 
 ### 6.7 Prompt injection and data leakage
@@ -1025,6 +1029,7 @@ Every milestone produces a **demoable, tested increment**. Effort is **your** ho
 | D16 | **HTTP on 127.0.0.1 for M0–M4; local HTTPS (Caddy internal CA) in M5** | ✅ Approved (was O6) |
 | D17 | **qwen3:4b** (thinking off) at **num_ctx 4096**, ~2,000-token RAG budget, **nomic-embed-text**; qwen3:8b as quality fallback. Demo environment: one browser, OrbStack VM capped at 4 GB | ✅ Accepted 2026-12-21 (was O3; evidence in `docs/benchmarks/m0-analysis.md`) |
 | D18 | **The LLM plans; the platform presents.** Database answers (text, table, filters, labels, caveats) are composed from the rows via each tool's YAML `presentation`, not written by the model. Amounts in questions are parsed by code and checked against the plan (one corrective retry, else no query). Model prose only for `answer_mode: llm` tools, cleaned of narration | ✅ Accepted 2026-12-21 (from qwen3:4b manual testing) |
+| D19 | **MCP tools pinned in reviewed config, through the same gate.** `source: mcp` tools are declared in our YAML (descriptions, params, permission, scope, presentation); remote schemas pinned by SHA-256 in `mcp_servers.yaml` and checked on every call; results must be a validated table; generic preconditions for data-dependent access | ✅ Accepted 2026-12-21 (M4, ADR 0019) |
 
 | ID | Requirement added at review | Where it is designed |
 |----|-----------------------------|----------------------|

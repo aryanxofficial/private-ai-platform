@@ -22,3 +22,4 @@ Approved 2026-12-18. See `docs/architecture/architecture.md` §10.2 for the deci
 | [0016](0016-http-on-loopback-until-m5-then-local-https.md) | HTTP on loopback until M5, then local HTTPS | D16 |
 | [0017](0017-qwen3-4b-at-4k-context.md) | qwen3:4b at a 4K context | D17 |
 | [0018](0018-llm-plans-platform-presents.md) | The LLM plans; the platform presents | D18 |
+| [0019](0019-mcp-tools-pinned-in-config-through-the-same-gate.md) | MCP tools pinned in reviewed config, through the same gate | D19 |

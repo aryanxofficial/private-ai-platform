@@ -112,9 +112,9 @@ print(",".join(results))
 """
 
 
-@pytest.mark.parametrize("service", ["api", "postgres", "keycloak"])
+@pytest.mark.parametrize("service", ["api", "postgres", "keycloak", "service-api", "mcp-service"])
 def test_internal_services_have_no_internet_egress(service: str) -> None:
-    if service == "api":
+    if service in ("api", "service-api", "mcp-service"):
         out = compose_exec(service, "python", "-c", EGRESS_PROBE)
         assert out.returncode == 0, out.stderr
         assert "tcp-blocked" in out.stdout

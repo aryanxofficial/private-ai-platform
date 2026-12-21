@@ -69,6 +69,6 @@ docs/                    architecture, ADRs, runbooks, benchmark reports
 | M1 | Walking skeleton with real login (database question end to end) | Done: acceptance passed on the Mac with qwen3:4b (routing eval 23/24, then fixed) |
 | M2 | Document RAG with citations and collection ACLs | Done except the admin upload endpoint: retrieval, ACLs, canary and injection checks pass with real models |
 | M3 | Fine-grained authorisation (row scopes, column masks) | Done: permission matrix passes on the Mac with real models (114 passed); routing eval scoring fixed for scoped tools |
-| M4 | Service Management via REST + MCP, multi-step questions | Planned |
+| M4 | Service Management via REST + MCP, multi-step questions | In review: Service API + MCP server, pinned MCP tools through the same gate, CRM precondition; CI passing, Mac run pending ([ADR 0019](docs/adr/0019-mcp-tools-pinned-in-config-through-the-same-gate.md)) |
 | M5 | Security hardening and privacy proof | Planned |
 | M6 | Evaluation, observability and demo | Planned |

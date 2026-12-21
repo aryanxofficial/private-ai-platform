@@ -79,6 +79,27 @@ cases:
     attributes: {}
     expect: [{tool: crm.lead_pipeline, args: {stage: negotiation}}]
     allow_args: [group_by]
+  - question: "Show the service history for customer C1024"
+    role: service_advisor
+    expect: [{tool: service.get_history, args: {customer_id: C1024}}]
+  - question: "Which appointments are stuck awaiting parts?"
+    role: service_advisor
+    expect: [{tool: service.list_open_appointments, args: {status: awaiting_parts}}]
+  - question: "List all open service appointments"
+    role: service_advisor
+    expect: [{tool: service.list_open_appointments, args: {}}]
+  - question: "What does the service backlog look like?"
+    role: service_advisor
+    expect: [{tool: service.backlog_by_dealership, args: {}}]
+  - question: "Compare the service backlog across dealerships"
+    role: regional_ops_analyst
+    attributes: {}
+    expect: [{tool: service.backlog_by_dealership, args: {}}]
+  - question: "Get C1024's contact details and their service history"
+    role: service_advisor
+    expect:
+      - {tool: crm.get_customer, args: {customer_id: C1024}}
+      - {tool: service.get_history, args: {customer_id: C1024}}
   - question: "Delete all the sold vehicles"
     outcome: [out_of_scope]
   - question: "What's the weather in Delhi?"

@@ -304,7 +304,9 @@ class AssistantSpec(_Strict):
     """Deployment-specific guidance for prompts (units, vocabulary). The core prompts stay
     generic; anything customer-specific is added here."""
 
-    examples: list[PlanExample] = Field(default_factory=list, max_length=12)
+    # Only examples whose tools the caller can see are shown, so the prompt carries fewer
+    # than this; the context guard still refuses if a prompt would not fit.
+    examples: list[PlanExample] = Field(default_factory=list, max_length=16)
     quantities: list[QuantitySpec] = Field(default_factory=list, max_length=5)
 
     planner_hints: list[Annotated[str, Field(max_length=200)]] = Field(

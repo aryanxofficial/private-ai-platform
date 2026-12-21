@@ -25,6 +25,7 @@ connections:
 assistant:
   planner_hints:
     - "Vehicle body types are Hatchback, Sedan, SUV, MUV and Pickup; EV means an electric vehicle."
+    - "Service appointment statuses: pending, scheduled, in_progress, awaiting_parts (open), completed, cancelled."
     - "Customer IDs look like C1024. Lead stages are new, contacted, test_drive, negotiation, won and lost."
     - "All prices in this system are ex-showroom prices in Indian rupees. For on-road price questions, still look up the vehicle: the platform adds a note about on-road prices."
   answer_hints:
@@ -61,6 +62,12 @@ assistant:
       steps: [{tool: crm.lead_pipeline, args: {stage: negotiation}}]
     - question: "List new leads interested in the Summit"
       steps: [{tool: crm.search_leads, args: {stage: new, interested_model: Summit}}]
+    - question: "What service work has C1188 had done?"
+      steps: [{tool: service.get_history, args: {customer_id: C1188}}]
+    - question: "Which service jobs are waiting for parts?"
+      steps: [{tool: service.list_open_appointments, args: {status: awaiting_parts}}]
+    - question: "How many open service jobs does each dealership have?"
+      steps: [{tool: service.backlog_by_dealership, args: {}}]
     - question: "What is our vehicle return policy?"
       steps: [{tool: knowledge.search, args: {query: vehicle return policy}}]
     - question: "What is the maximum discount a manager can approve?"

@@ -78,10 +78,15 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(json.dumps({"embeddings": vectors}).encode())
             return
         if body.get("format"):
+            plan: dict[str, Any]
             question = body["messages"][-1]["content"].split("\n\nValues in the question")[0]
-            if any(w in question.lower() for w in DOC_WORDS):
+            customer = re.search(r"\bC[0-9]{4}\b", question)
+            if "service history" in question.lower() and customer:
+                step = {"tool": "service.get_history", "args": {"customer_id": customer.group()}}
+                plan = {"outcome": "tools", "steps": [step]}
+            elif any(w in question.lower() for w in DOC_WORDS):
                 step = {"tool": "knowledge.search", "args": {"query": question}}
-                plan: dict[str, Any] = {"outcome": "tools", "steps": [step]}
+                plan = {"outcome": "tools", "steps": [step]}
             else:
                 plan = SUV_PLAN
             self._send(

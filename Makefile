@@ -1,7 +1,7 @@
 # BYON developer commands. Run from the repository root.
 COMPOSE ?= docker compose -f infra/compose/compose.yaml $(COMPOSE_EXTRA)
 
-.PHONY: help sync bootstrap up down reset ps logs ingest lint test test-integration test-e2e web-check check
+.PHONY: help sync bootstrap up down reset ps logs ingest mcp-pins lint test test-integration test-e2e web-check check
 
 help:
 	@echo "sync | bootstrap | up | down | reset | ps | logs | lint | test | test-integration | check"
@@ -20,6 +20,9 @@ down:              ## stop the stack (keeps the database volume)
 
 reset:             ## stop the stack and DELETE the database volume (re-seeds on next up)
 	$(COMPOSE) down -v
+
+mcp-pins:  ## print the live MCP schema pins to review against mcp_servers.yaml
+	$(COMPOSE) exec -T api python -m byon.integrations.mcp_client pins
 
 ingest:            ## (re)ingest the deployment's documents; unchanged files are skipped
 	$(COMPOSE) run --rm -T api python -m byon.knowledge.ingest
