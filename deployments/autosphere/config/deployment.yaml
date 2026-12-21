@@ -20,3 +20,11 @@ connections:
       - crm.v_customer_purchases
       - crm.v_customer_preferences
       - crm.v_leads
+
+# Prompt guidance specific to this customer. The core's prompts are generic.
+assistant:
+  planner_hints:
+    - "Money is in Indian rupees as an integer: 1 lakh = 100000, 1 crore = 10000000."
+    - "Vehicle body types are Hatchback, Sedan, SUV, MUV and Pickup; EV means an electric vehicle."
+  answer_hints:
+    - "Write prices in Indian style, e.g. ₹14.2 lakh or ₹14,20,000."

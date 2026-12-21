@@ -143,6 +143,46 @@ class FakeConversations:
         conv = self.items.get(conversation_id)
         return conv if conv and conv.user_id == user_id else None
 
+    async def touch(self, conversation_id: uuid.UUID) -> None:
+        pass
+
+
+class ScriptedLLM:
+    """Test stand-in for the model: returns queued plans and answers, records prompts."""
+
+    def __init__(self) -> None:
+        self.plans: list[str] = []
+        self.answers: list[str] = []
+        self.calls: list[dict[str, Any]] = []
+        self.fail = False
+
+    def plan(
+        self,
+        outcome: str = "tools",
+        steps: list[tuple[str, dict[str, Any]]] | None = None,
+        **kw: Any,
+    ) -> None:
+        import json
+
+        body = {"outcome": outcome, "steps": [{"tool": t, "args": a} for t, a in steps or []], **kw}
+        self.plans.append(json.dumps(body))
+
+    async def chat_json(self, messages: Any, schema: Any, options: Any) -> str:
+        from byon.llm.provider import LLMUnavailableError
+
+        self.calls.append(
+            {"kind": "plan", "messages": messages, "schema": schema, "options": options}
+        )
+        if self.fail:
+            raise LLMUnavailableError("ConnectError")
+        return self.plans.pop(0) if self.plans else "not json"
+
+    async def stream_chat(self, messages: Any, options: Any) -> Any:
+        self.calls.append({"kind": "answer", "messages": messages, "options": options})
+        text = self.answers.pop(0) if self.answers else "Here is what I found."
+        for word in text.split(" "):
+            yield word + " "
+
 
 class FakeExecutor:
     def __init__(self) -> None:
@@ -166,10 +206,16 @@ def fake_executor() -> FakeExecutor:
 
 
 @pytest.fixture
-def services(idp: IdP, fake_audit: FakeAudit, fake_executor: FakeExecutor) -> Any:
+def llm() -> ScriptedLLM:
+    return ScriptedLLM()
+
+
+@pytest.fixture
+def services(idp: IdP, fake_audit: FakeAudit, fake_executor: FakeExecutor, llm: ScriptedLLM) -> Any:
     from contextlib import asynccontextmanager
 
-    from byon.api.platform import Platform, token_validator
+    from byon.api.platform import Platform, limits_from, token_validator
+    from byon.orchestrator.pipeline import Orchestrator
     from byon.tools.registry import ToolRegistry
     from byon.tools.service import ToolService
 
@@ -182,14 +228,16 @@ def services(idp: IdP, fake_audit: FakeAudit, fake_executor: FakeExecutor) -> An
 
     @asynccontextmanager
     async def factory(settings: Any, deployment: Any) -> Any:
+        tools = ToolService(ToolRegistry(deployment), fake_executor, fake_audit, deployment.roles)
         async with httpx.AsyncClient(transport=idp.transport) as client:
             yield Platform(
                 tokens=token_validator(settings, deployment, client),
                 users=state["users"],
                 audit=state["audit"],
                 conversations=state["conversations"],
-                tools=ToolService(
-                    ToolRegistry(deployment), fake_executor, fake_audit, deployment.roles
+                tools=tools,
+                orchestrator=Orchestrator(
+                    llm, tools, fake_audit, deployment.assistant, limits_from(settings)
                 ),
             )
 

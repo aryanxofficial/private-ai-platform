@@ -66,6 +66,10 @@ services:
       # byon-e2e exists only in the dev realm, for automated tests (architecture §6.2).
       BYON_OIDC_ALLOWED_CLIENTS: byon-web,byon-e2e
       BYON_OLLAMA_BASE_URL: http://gateway:11434
+      # Proposed D17 (docs/benchmarks/m0-analysis.md); allowlist refuses anything else.
+      BYON_LLM_CHAT_MODEL: qwen3:4b
+      BYON_LLM_ALLOWED_MODELS: qwen3:4b,qwen3:8b
+      BYON_LLM_NUM_CTX: "4096"
     secrets: [byon_app_db_password, audit_hmac_key, byon_biz_ro_db_password]
     volumes:
       - ../../deployments/autosphere:/app/deployment:ro

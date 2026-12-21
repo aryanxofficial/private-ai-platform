@@ -59,7 +59,7 @@ export function Chat() {
         body: JSON.stringify({ conversation_id: conversationId.current, message: question, history }),
       });
       if (response.status === 404) {
-        update((t) => t.notices.push("The assistant is not enabled yet: it arrives once the model is chosen (M0)."));
+        update((t) => t.notices.push("The assistant is not enabled on this server."));
         return;
       }
       if (!response.ok || !response.body) {

@@ -73,6 +73,14 @@ class Settings(BaseSettings):
 
     # LLM runtime, reached only through the gateway's allowlisted route.
     ollama_base_url: str = "http://gateway:11434"
+    # Proposed D17 (docs/benchmarks/m0-analysis.md): qwen3:4b, thinking off, 4K context.
+    llm_chat_model: str = "qwen3:4b"
+    llm_allowed_models: str = "qwen3:4b,qwen3:8b"  # comma-separated
+    llm_think: bool | None = False
+    llm_num_ctx: int = 4096
+    llm_plan_max_tokens: int = 256
+    llm_answer_max_tokens: int = 300
+    llm_timeout_s: float = 120.0
 
     readiness_timeout_s: float = 2.0
 

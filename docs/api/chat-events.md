@@ -1,8 +1,7 @@
 # Chat event stream (`POST /api/v1/chat`)
 
-The chat endpoint arrives with the orchestrator in M1, once the model is chosen (O3). The
-web client in `web/src/chatEvents.ts` already implements this protocol, so the UI won't
-change when it lands.
+Served by the orchestrator (`core/src/byon/orchestrator/pipeline.py`); the web client in
+`web/src/chatEvents.ts` reads it. Every response starts with `meta` and ends with `done`.
 
 ## Request
 

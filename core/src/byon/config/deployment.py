@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -115,6 +115,18 @@ class ToolSpec(_Strict):
         return self
 
 
+class AssistantSpec(_Strict):
+    """Deployment-specific guidance for prompts (units, vocabulary). The core prompts stay
+    generic; anything customer-specific is added here."""
+
+    planner_hints: list[Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=list, max_length=10
+    )
+    answer_hints: list[Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=list, max_length=10
+    )
+
+
 class DeploymentConfig(_Strict):
     name: str
     display_name: str = ""
@@ -123,6 +135,7 @@ class DeploymentConfig(_Strict):
     roles: dict[str, RoleSpec]
     connections: dict[str, ConnectionSpec] = Field(default_factory=dict)
     tools: dict[str, ToolSpec] = Field(default_factory=dict)
+    assistant: AssistantSpec = Field(default_factory=AssistantSpec)
 
     @model_validator(mode="after")
     def _references_resolve(self) -> DeploymentConfig:

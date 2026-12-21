@@ -54,8 +54,8 @@ docs/                    architecture, ADRs, runbooks, benchmark reports
 
 | Milestone | Scope | Status |
 |-----------|-------|--------|
-| M0 | Foundations, CI, Compose stack, synthetic data, model benchmark | Built; benchmark run on the Mac pending |
-| M1 | Walking skeleton with real login (database question end to end) | In progress: login, policy gate, SQL tools, audit and UI done; orchestrator waits for the model choice |
+| M0 | Foundations, CI, Compose stack, synthetic data, model benchmark | Full run done ([analysis](docs/benchmarks/m0-analysis.md)); targeted qwen3:4b/4K run pending |
+| M1 | Walking skeleton with real login (database question end to end) | In progress: all parts built; acceptance on the Mac with qwen3:4b pending |
 | M2 | Document RAG with citations and collection ACLs | Planned |
 | M3 | Fine-grained authorisation (row scopes, column masks) | Planned |
 | M4 | Service Management via REST + MCP, multi-step questions | Planned |

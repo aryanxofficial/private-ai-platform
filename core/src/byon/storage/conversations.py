@@ -51,3 +51,13 @@ class ConversationStore:
                 )
             ).one_or_none()
         return Conversation(*row) if row else None
+
+    async def touch(self, conversation_id: uuid.UUID) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE conversation SET turn_count = turn_count + 1, last_activity_at = now() "
+                    "WHERE id = :c"
+                ),
+                {"c": conversation_id},
+            )

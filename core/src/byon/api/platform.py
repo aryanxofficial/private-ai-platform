@@ -20,6 +20,9 @@ from byon.config.deployment import DeploymentConfig
 from byon.config.settings import Settings
 from byon.identity.jwks import JwksCache
 from byon.identity.tokens import TokenPolicy, TokenValidator, parse_allowed_clients
+from byon.llm.ollama import OllamaProvider
+from byon.llm.provider import check_model_allowed
+from byon.orchestrator.pipeline import ChatLimits, Orchestrator
 from byon.storage.conversations import Conversation, ConversationStore
 from byon.storage.db import platform_engine
 from byon.storage.users import UserDirectory, sync_roles
@@ -41,6 +44,7 @@ class Conversations(Protocol):
     async def get_owned(
         self, conversation_id: uuid.UUID, user_id: uuid.UUID
     ) -> Conversation | None: ...
+    async def touch(self, conversation_id: uuid.UUID) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +54,7 @@ class Platform:
     audit: Audit
     conversations: Conversations
     tools: ToolService
+    orchestrator: Orchestrator
 
 
 PlatformFactory = Callable[[Settings, DeploymentConfig], AbstractAsyncContextManager[Platform]]
@@ -73,19 +78,39 @@ async def build_platform(
     if settings.audit_hmac_key is None:
         raise RuntimeError("BYON_AUDIT_HMAC_KEY_FILE is required: audit cannot be disabled")
     registry = ToolRegistry(deployment)  # validates every tool's SQL; fails fast
+    check_model_allowed(settings.llm_chat_model, parse_allowed_clients(settings.llm_allowed_models))
     engine = platform_engine(settings)
     executor = SqlExecutor(deployment.connections, settings.secrets_dir)
     try:
         await sync_roles(engine, {n: r.description for n, r in deployment.roles.items()})
         audit = AuditWriter(engine, settings.audit_hmac_key.get_secret_value().encode())
-        async with httpx.AsyncClient(timeout=5.0) as jwks_client:
+        tools = ToolService(registry, executor, audit, deployment.roles)
+        async with (
+            httpx.AsyncClient(timeout=5.0) as jwks_client,
+            httpx.AsyncClient(
+                base_url=settings.ollama_base_url, timeout=settings.llm_timeout_s
+            ) as llm_client,
+        ):
             yield Platform(
                 tokens=token_validator(settings, deployment, jwks_client),
                 users=UserDirectory(engine),
                 audit=audit,
                 conversations=ConversationStore(engine),
-                tools=ToolService(registry, executor, audit, deployment.roles),
+                tools=tools,
+                orchestrator=Orchestrator(
+                    OllamaProvider(llm_client, settings.llm_chat_model, settings.llm_think),
+                    tools,
+                    audit,
+                    deployment.assistant,
+                    limits_from(settings),
+                ),
             )
     finally:
         await executor.close()
         await engine.dispose()
+
+
+def limits_from(settings: Settings) -> ChatLimits:
+    return ChatLimits(
+        settings.llm_num_ctx, settings.llm_plan_max_tokens, settings.llm_answer_max_tokens
+    )
