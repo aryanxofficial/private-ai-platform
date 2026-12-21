@@ -111,6 +111,9 @@ TABLES: dict[str, tuple[str, ...]] = {
         "purchased_on",
         "price_paid_inr",
     ),
+    # Service Management keeps its own copy of dealership reference data, as separate
+    # enterprise systems do; it never reaches into CRM.
+    "service.dealership": ("dealership_id", "name", "city", "state", "region"),
     "service.appointment": (
         "appointment_id",
         "customer_id",
@@ -179,14 +182,10 @@ class _Generator:
     # -- reference data ------------------------------------------------------
     def reference(self) -> None:
         for d_id, name, city, state, region, _ in DEALERSHIPS:
-            self.ds.add(
-                "org.dealership",
-                dealership_id=d_id,
-                name=name,
-                city=city,
-                state=state,
-                region=region,
-            )
+            for table in ("org.dealership", "service.dealership"):
+                self.ds.add(
+                    table, dealership_id=d_id, name=name, city=city, state=state, region=region
+                )
         for m in MODELS:
             self.ds.add(
                 "inventory.vehicle_model",

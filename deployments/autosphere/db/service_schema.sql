@@ -4,6 +4,14 @@ SET ROLE autosphere_owner;
 
 CREATE SCHEMA service;
 
+CREATE TABLE service.dealership (
+    dealership_id text PRIMARY KEY,
+    name          text NOT NULL,
+    city          text NOT NULL,
+    state         text NOT NULL,
+    region        text NOT NULL
+);
+
 CREATE TABLE service.appointment (
     appointment_id text PRIMARY KEY,
     customer_id    text NOT NULL,

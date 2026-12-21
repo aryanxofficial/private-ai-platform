@@ -35,6 +35,9 @@ SECRET_NAMES = (
     "autosphere_service_db_password",
     "keycloak_admin_password",
     "audit_hmac_key",
+    # AutoSphere integration: platform -> MCP server, and MCP server -> Service API.
+    "mcp_service_token",
+    "service_api_token",
 )
 PLACEHOLDER = re.compile(r"@@PASSWORD:([a-z0-9.\-]+)@@")
 

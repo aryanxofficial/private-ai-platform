@@ -3,7 +3,14 @@ name = "autosphere"
 version = "0.1.0"
 description = "AutoSphere Motors deployment package for BYON (synthetic demo customer)"
 requires-python = ">=3.12"
-dependencies = ["faker>=30"]
+dependencies = [
+    "faker>=30",
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "mcp>=1.10",
+    "psycopg[binary]>=3.2",
+    "uvicorn[standard]>=0.32",
+]
 
 [build-system]
 requires = ["hatchling"]

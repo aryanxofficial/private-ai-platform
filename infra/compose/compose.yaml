@@ -24,6 +24,8 @@ secrets:
   autosphere_service_db_password: { file: ../../var/secrets/autosphere_service_db_password }
   keycloak_admin_password: { file: ../../var/secrets/keycloak_admin_password }
   audit_hmac_key: { file: ../../var/secrets/audit_hmac_key }
+  mcp_service_token: { file: ../../var/secrets/mcp_service_token }
+  service_api_token: { file: ../../var/secrets/service_api_token }
 
 services:
   gateway:
@@ -70,7 +72,7 @@ services:
       BYON_LLM_CHAT_MODEL: qwen3:4b
       BYON_LLM_ALLOWED_MODELS: qwen3:4b,qwen3:8b
       BYON_LLM_NUM_CTX: "4096"
-    secrets: [byon_app_db_password, audit_hmac_key, byon_biz_ro_db_password]
+    secrets: [byon_app_db_password, audit_hmac_key, byon_biz_ro_db_password, mcp_service_token]
     volumes:
       - ../../deployments/autosphere:/app/deployment:ro
     cap_drop: [ALL]
@@ -79,6 +81,7 @@ services:
     mem_limit: 512m
     depends_on:
       migrate: { condition: service_completed_successfully }
+      mcp-service: { condition: service_healthy }
 
   # One-shot: applies platform schema migrations as byon_migrator, then exits.
   # The API never holds the migrator's credentials.
@@ -177,3 +180,59 @@ services:
       retries: 30
       start_period: 20s
     mem_limit: 1g
+
+  # --- AutoSphere-side systems (simulated customer software, ADR 0019) -----------------
+  # The Service API is reachable only on the internal autosphere network. The MCP server
+  # is the single bridge between the platform (core) and that network. Neither has egress.
+  service-api:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: deployments/autosphere/Dockerfile
+    image: autosphere/services:dev
+    networks: [autosphere]
+    command: ["uvicorn", "--factory", "autosphere.services.service_api:create_app",
+              "--host", "0.0.0.0", "--port", "8100", "--no-access-log", "--no-server-header"]
+    environment:
+      SERVICE_DB_HOST: postgres
+      SERVICE_DB_PASSWORD_FILE: /run/secrets/autosphere_service_db_password
+      SERVICE_API_TOKEN_FILE: /run/secrets/service_api_token
+    secrets: [autosphere_service_db_password, service_api_token]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 160m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/healthz', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  mcp-service:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: deployments/autosphere/Dockerfile
+    image: autosphere/services:dev
+    networks: [core, autosphere]
+    command: ["uvicorn", "--factory", "autosphere.services.mcp_server:create_app",
+              "--host", "0.0.0.0", "--port", "8200", "--no-access-log", "--no-server-header"]
+    environment:
+      SERVICE_API_URL: http://service-api:8100
+      SERVICE_API_TOKEN_FILE: /run/secrets/service_api_token
+      MCP_TOKEN_FILE: /run/secrets/mcp_service_token
+      MCP_ALLOWED_HOSTS: mcp-service:8200
+    secrets: [service_api_token, mcp_service_token]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 160m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8200/healthz', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      service-api: { condition: service_healthy }
