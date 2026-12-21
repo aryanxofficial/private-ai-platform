@@ -73,6 +73,22 @@ def parse_docker_stats(lines: str) -> dict[str, float]:
     return out
 
 
+def parse_ps(text: str, top: int = 8) -> dict[str, float]:
+    """`ps -axo rss=,comm=` -> MB per program (helper processes summed under their app)."""
+    totals: dict[str, float] = {}
+    for line in text.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2 or not parts[0].isdigit():
+            continue
+        name = parts[1].rsplit("/", 1)[-1]
+        name = re.sub(
+            r" Helper.*$", "", name
+        )  # "Google Chrome Helper (Renderer)" -> "Google Chrome"
+        totals[name] = totals.get(name, 0.0) + int(parts[0]) / 1024
+    ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:top]
+    return {k: round(v) for k, v in ranked}
+
+
 # -- collection -----------------------------------------------------------------------
 
 
@@ -126,6 +142,9 @@ class Sampler(threading.Thread):
             sample: dict[str, Any] = {"ts": time.time(), "phase": self.phase, **collect_memory()}
             if n % 3 == 0:
                 sample["containers_mb"] = collect_containers()
+                # Program names and memory only, to attribute swap to what was running.
+                if (ps := _run("ps", "-axo", "rss=,comm=")) is not None:
+                    sample["top_processes_mb"] = parse_ps(ps)
                 try:
                     sample["ollama_models"] = [
                         {

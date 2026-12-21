@@ -200,12 +200,30 @@ SYNTH_QUESTIONS = (
 )
 
 
-def synthesis_messages(size: str, rng: random.Random) -> list[dict[str, str]]:
+def estimated_tokens(text: str) -> int:
+    """Rough token count (~4 characters per token for English). Used for budgets and
+    warnings only; reports use the runtime's real prompt_eval_count."""
+    return len(text) // 4 + 1
+
+
+def synthesis_messages(
+    size: str, rng: random.Random, large_tokens: int | None = None
+) -> list[dict[str, str]]:
     """A RAG-shaped prompt. Chunks are shuffled per call so every request has a new
     context and only the system prompt is a reusable cached prefix, as in real traffic."""
     chunks = list(context_chunks())
     rng.shuffle(chunks)
-    selected = chunks[:4] if size == "small" else chunks
+    if size == "small":
+        selected = chunks[:4]
+    elif large_tokens is None:
+        selected = chunks
+    else:
+        selected, used = [], 0
+        for chunk in chunks:
+            if used + estimated_tokens(chunk) > large_tokens:
+                break
+            selected.append(chunk)
+            used += estimated_tokens(chunk)
     context = "\n\n".join(f"<document>\n{c}\n</document>" for c in selected)
     question = rng.choice(SYNTH_QUESTIONS)
     return [

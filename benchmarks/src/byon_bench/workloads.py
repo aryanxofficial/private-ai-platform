@@ -116,7 +116,7 @@ def run_synthesis(
         try:
             result = client.chat(
                 model.name,
-                synthesis_messages(size, rng),
+                synthesis_messages(size, rng, profile.large_context_tokens),
                 options=_options(profile, 300),
                 think=model.think,
             )

@@ -1038,7 +1038,7 @@ O1, O2, O4, O5 and O6 are resolved as D12–D16. O7 is answered: 10–20 h/week 
 
 | ID | Open question | Why it matters | My recommendation | Needed by |
 |----|---------------|----------------|-------------------|-----------|
-| O3 | Chat and embedding model | Determines M1 quality and latency | Decided from the M0 report against the §8.5 criteria: evidence, not preference | End of M0 |
+| O3 | Chat and embedding model | Determines M1 quality and latency | **Proposed D17** after the full M0 run: `qwen3:4b` (thinking off) at `num_ctx` 4096 with a ~2,000-token RAG budget, `nomic-embed-text` for embeddings, `qwen3:8b` as quality fallback. Confirmed or rejected by the targeted run (see `docs/benchmarks/m0-analysis.md`) | Targeted run |
 
 ### 10.5 What I'd say in an interview (the 30-second version)
 "BYON is a modular monolith that sits inside the customer's network. The LLM only proposes a plan over a registry of approved, typed tools. A policy engine outside the model authorises every step using the user's identity, injects row scopes, and masks columns. Data the user can't see never reaches the model. Documents, SQL, REST and MCP all go through the same gate and the same audit trail. Isolation is shown by internal-only networks with a single egress route to the local model, and verified by egress and canary tests. Customer-specific behaviour lives in a deployment package, so onboarding a new customer is mostly configuration."

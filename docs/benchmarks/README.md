@@ -5,4 +5,6 @@ records the machine, the runtime versions and the load profile, so results can b
 
 | Report | Status |
 |--------|--------|
-| `m0-report.md` | Pending: needs a full run on the MacBook |
+| [`m0-report.md`](m0-report.md) | Full run, 2026-12-20. No model passed every criterion |
+| [`m0-analysis.md`](m0-analysis.md) | What the run did and didn't show; proposed D17 (qwen3:4b, 4K) |
+| `m0-targeted-report.md` | Pending: targeted qwen3:4b / 4K validation |

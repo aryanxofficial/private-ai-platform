@@ -96,6 +96,15 @@ def summarise(run_dir: Path) -> dict[str, Any]:
             "mixed_errors": sum(bool(r.get("error")) for r in by.get(("mixed", m.name), [])),
             "memory": _memory(samples, phases, m.name, profile.warmup_minutes * 60),
         }
+    baseline = _baseline(samples, phases)
+    errors: dict[str, int] = defaultdict(int)
+    for r in requests:
+        if r.get("error"):
+            errors[f"{r['workload']} / {r['model']} / {r['error']}"] += 1
+    processes: dict[str, float] = {}
+    for sample in samples:
+        for name, mb in (sample.get("top_processes_mb") or {}).items():
+            processes[name] = max(processes.get(name, 0.0), mb)
     embeds = {
         e: {
             "vectors_per_s_p50": _pct(
@@ -105,7 +114,28 @@ def summarise(run_dir: Path) -> dict[str, Any]:
         }
         for e in profile.embed_models
     }
-    return {"profile": profile, "models": models, "embeds": embeds}
+    return {
+        "profile": profile,
+        "models": models,
+        "embeds": embeds,
+        "baseline": baseline,
+        "errors": dict(errors),
+        "processes": dict(sorted(processes.items(), key=lambda kv: kv[1], reverse=True)[:10]),
+    }
+
+
+def _baseline(samples: list[dict[str, Any]], phases: list[dict[str, Any]]) -> dict[str, Any]:
+    span = next((p for p in phases if p.get("workload") == "baseline"), None)
+    if not span:
+        return {}
+    window = [s for s in samples if span["start"] <= s["ts"] <= span["end"]]
+    swap = [s["swap_used_mb"] for s in window if s.get("swap_used_mb") is not None]
+    free = [s["mem_free_pct"] for s in window if s.get("mem_free_pct") is not None]
+    return {
+        "swap_used_mb_end": swap[-1] if swap else None,
+        "swap_growth_mb": (max(swap) - swap[0]) if swap else None,
+        "min_free_pct": min(free, default=None),
+    }
 
 
 def _memory(
@@ -319,6 +349,28 @@ def render(run_dir: Path) -> str:
     for label, fn in rows:
         out.append(f"| {label} | " + " | ".join(fn(m) for m in s["models"].values()) + " |")
 
+    if s["baseline"]:
+        b = s["baseline"]
+        out += [
+            "",
+            "## Baseline (stack + desktop load, no model loaded)",
+            "",
+            f"- Swap used at end of baseline: {_fmt(b['swap_used_mb_end'], 0)} MB "
+            f"(growth during baseline: {_fmt(b['swap_growth_mb'], 0)} MB)",
+            f"- Minimum free memory: {_fmt(b['min_free_pct'], 0)}%",
+        ]
+    if s["processes"]:
+        out += [
+            "",
+            "## Largest programs by memory (max during run)",
+            "",
+            "| Program | MB |",
+            "|---|---|",
+        ]
+        out += [f"| {name} | {mb:.0f} |" for name, mb in s["processes"].items()]
+    if s["errors"]:
+        out += ["", "## Errors by kind", "", "| Workload / model / error | Count |", "|---|---|"]
+        out += [f"| {k} | {v} |" for k, v in sorted(s["errors"].items())]
     out += ["", "## Embedding models", "", "| Model | Vectors/s p50 | Errors |", "|---|---|---|"]
     out += [
         f"| `{e}` | {_fmt(v['vectors_per_s_p50'])} | {v['errors']} |"

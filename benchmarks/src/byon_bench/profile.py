@@ -14,6 +14,8 @@ class ChatModel(BaseModel):
 
 
 class Durations(BaseModel):
+    """Minutes per workload; 0 skips it."""
+
     planning: float = 15
     synthesis: float = 15
     mixed: float = 15
@@ -48,6 +50,11 @@ class Profile(BaseModel):
     minutes: Durations = Field(default_factory=Durations)
     quick_minutes: float = 1.0
     warmup_minutes: float = 2.0
+    # Minutes of sampling with no model loaded, before the first model (0 = skip).
+    baseline_minutes: float = 0.0
+    # Token budget for the "large" synthesis context; None = the whole fixture corpus
+    # (~4K tokens). Must fit num_ctx together with the system prompt and the answer.
+    large_context_tokens: int | None = None
     sample_interval_s: float = 5.0
     database: Database = Field(default_factory=Database)
     load_profile: dict[str, str] = Field(default_factory=dict)

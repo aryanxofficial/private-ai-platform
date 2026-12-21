@@ -104,3 +104,30 @@ Stop `ollama serve` with Ctrl-C.
 | `byon-bench check`: model not pulled | Run `ollama pull <tag>`, or change the tag in the profile. |
 | Generation tok/s falls steadily during a run | Thermal throttling on the fanless Air. That is what the soak measures; don't fan-cool it artificially. |
 | Memory pressure is `critical` | Close the extra apps you listed as *not* part of the normal load, then re-run. If it stays critical, apply the §8.5 fallback (num_ctx 6K, then a 4B model). |
+
+## Targeted run: qwen3:4b at 4K (about 30 minutes)
+
+Use this after the full run, per [the analysis](../benchmarks/m0-analysis.md). It runs one
+model, records a no-model baseline and the largest programs by memory, and uses a RAG
+context that fits a 4K window.
+
+1. Quit everything you wouldn't normally have open: messaging apps, music, extra browser
+   windows. Keep one browser with at most 5 tabs, and your IDE.
+2. In OrbStack, check **Settings → System → Memory limit** is 4 GB.
+3. Keep `ollama serve` running with the settings from step 2 above. `qwen3:4b` and
+   `nomic-embed-text` are already pulled.
+4. Rebuild the stack, then run:
+
+```bash
+make bench-up
+```
+
+```bash
+make bench-targeted
+```
+
+5. Publish the report:
+
+```bash
+uv run byon-bench report --run var/bench/<run-id> --output docs/benchmarks/m0-targeted-report.md
+```

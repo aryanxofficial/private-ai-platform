@@ -62,3 +62,39 @@ def test_macos_parsers() -> None:
         '{"Name":"b","MemUsage":"1.5GiB / 2GiB"}'
     )
     assert parse_docker_stats(stats) == {"byon-keycloak-1": 580.8, "b": 1536.0}
+
+
+def test_large_context_respects_token_budget() -> None:
+    from byon_bench.prompts import estimated_tokens
+
+    msgs = synthesis_messages("large", random.Random(1), large_tokens=2000)  # noqa: S311
+    context = msgs[1]["content"]
+    # Chunks stay within budget; document wrappers and the question add a little.
+    assert 1500 < estimated_tokens(context) <= 2300
+
+
+def test_targeted_profile_fits_its_context_window() -> None:
+    from pathlib import Path
+
+    from byon_bench.cli import context_warnings
+    from byon_bench.profile import Profile
+
+    root = Path(__file__).resolve().parents[1]
+    assert context_warnings(Profile.load(root / "profile.m0-qwen3-4b-4k.yaml")) == []
+    # A 4K window with the full corpus would silently truncate: the check must catch it.
+    full = Profile.load(root / "profile.m0-qwen3-4b-4k.yaml").model_copy(
+        update={"large_context_tokens": None}
+    )
+    assert context_warnings(full)
+
+
+def test_ps_parser_groups_helpers() -> None:
+    from byon_bench.system import parse_ps
+
+    text = (
+        " 512000 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n"
+        " 1024000 /Applications/Google Chrome.app/Contents/Frameworks/"
+        "Google Chrome Helper (Renderer)\n"
+        " 2048000 /usr/local/bin/ollama\n"
+    )
+    assert parse_ps(text) == {"ollama": 2000, "Google Chrome": 1500}

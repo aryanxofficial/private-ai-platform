@@ -38,13 +38,40 @@ def _db_connect(profile: Profile) -> Callable[[], psycopg.Connection[Any]]:
             user=db.user,
             password=password,
             connect_timeout=5,
+            # The read-only role kills sessions left idle in a transaction for 10 s
+            # (idle_in_transaction_session_timeout), which LLM calls easily exceed. That
+            # caused the mixed-workload errors in the first M0 run.
+            autocommit=True,
         )
 
     return connect
 
 
+def context_warnings(profile: Profile) -> list[str]:
+    """Ollama silently truncates prompts longer than num_ctx, which would make results
+    look better than reality. Catch that before a long run."""
+    import random
+
+    from byon_bench.prompts import estimated_tokens, planner_system_prompt, synthesis_messages
+
+    out = []
+    large = synthesis_messages("large", random.Random(0), profile.large_context_tokens)  # noqa: S311
+    for label, tokens, budget in (
+        ("planner prompt", estimated_tokens(planner_system_prompt()) + 50, 256),
+        ("large synthesis prompt", sum(estimated_tokens(m["content"]) for m in large), 300),
+    ):
+        if tokens + budget > profile.num_ctx:
+            out.append(
+                f"{label} ~{tokens} tokens + {budget} output exceeds num_ctx {profile.num_ctx}"
+            )
+    return out
+
+
 def cmd_check(profile: Profile) -> int:
     ok = True
+    for warning in context_warnings(profile):
+        ok = False
+        print(f"FAIL {warning}")
     client = OllamaClient(profile.ollama_url, timeout_s=10)
     try:
         print(f"ollama {client.version()} at {profile.ollama_url}")
@@ -94,7 +121,10 @@ def cmd_run(profile: Profile, quick: bool, out_root: Path) -> Path:
     )
 
     def minutes(m: float) -> float:
-        return (profile.quick_minutes if quick else m) * 60
+        return (min(profile.quick_minutes, m) if quick else m) * 60
+
+    for warning in context_warnings(profile):
+        print(f"WARNING: {warning}")
 
     connect = _db_connect(profile)
     with (
@@ -106,7 +136,9 @@ def cmd_run(profile: Profile, quick: bool, out_root: Path) -> Path:
         sampler = system.Sampler(sample_f, client, profile.sample_interval_s)
         sampler.start()
 
-        def phase(model: str, workload: str, fn: Callable[[], None]) -> None:
+        def phase(model: str, workload: str, fn: Callable[[], Any], seconds: float = 1.0) -> None:
+            if seconds <= 0:  # workloads with 0 minutes in the profile are skipped
+                return
             sampler.phase = f"{model}:{workload}"
             start = time.time()
             print(f"[{datetime.now():%H:%M:%S}] {model}: {workload} ...", flush=True)
@@ -124,6 +156,12 @@ def cmd_run(profile: Profile, quick: bool, out_root: Path) -> Path:
 
         try:
             embed_default = profile.embed_models[0]
+            for name in [m.name for m in profile.chat_models] + profile.embed_models:
+                client.unload(name)
+            # Memory with the stack and desktop load but no model loaded, so swap and free
+            # memory can be attributed to the model rather than to the environment.
+            baseline_s = minutes(profile.baseline_minutes)
+            phase("environment", "baseline", partial(time.sleep, baseline_s), baseline_s)
             for model in profile.chat_models:
                 for other in [m.name for m in profile.chat_models if m.name != model.name]:
                     client.unload(other)
@@ -149,6 +187,7 @@ def cmd_run(profile: Profile, quick: bool, out_root: Path) -> Path:
                         minutes(profile.minutes.planning),
                         rec,
                     ),
+                    minutes(profile.minutes.planning),
                 )
                 phase(
                     model.name,
@@ -161,6 +200,7 @@ def cmd_run(profile: Profile, quick: bool, out_root: Path) -> Path:
                         minutes(profile.minutes.synthesis),
                         rec,
                     ),
+                    minutes(profile.minutes.synthesis),
                 )
                 phase(
                     model.name,
@@ -175,6 +215,7 @@ def cmd_run(profile: Profile, quick: bool, out_root: Path) -> Path:
                         rec,
                         connect,
                     ),
+                    minutes(profile.minutes.mixed),
                 )
             for model in profile.chat_models:
                 client.unload(model.name)
@@ -189,6 +230,7 @@ def cmd_run(profile: Profile, quick: bool, out_root: Path) -> Path:
                         minutes(profile.minutes.embedding),
                         rec,
                     ),
+                    minutes(profile.minutes.embedding),
                 )
         finally:
             sampler.stop()

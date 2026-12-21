@@ -53,7 +53,7 @@ BENCH_PROFILE ?= benchmarks/profile.m0.yaml
 # Keep the Mac awake during long runs (no-op where caffeinate doesn't exist).
 CAFFEINATE := $(shell command -v caffeinate >/dev/null 2>&1 && echo "caffeinate -i")
 
-.PHONY: bench-up bench-down bench-check bench-quick bench
+.PHONY: bench-up bench-down bench-check bench-quick bench bench-targeted
 
 bench-up:          ## full stack + 400 MB ballast + Postgres on 127.0.0.1:55432
 	$(BENCH_COMPOSE) up -d --build --wait
@@ -69,3 +69,7 @@ bench-quick:       ## 1 minute per workload: harness smoke test, not a result
 
 bench:             ## full protocol: about 3 hours, unattended
 	$(CAFFEINATE) uv run byon-bench run --profile $(BENCH_PROFILE)
+
+bench-targeted:    ## ~30 min: qwen3:4b at 4K context, with memory baseline (docs/benchmarks/m0-analysis.md)
+	uv run byon-bench check --profile benchmarks/profile.m0-qwen3-4b-4k.yaml
+	$(CAFFEINATE) uv run byon-bench run --profile benchmarks/profile.m0-qwen3-4b-4k.yaml
