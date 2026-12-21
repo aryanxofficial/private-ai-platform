@@ -18,7 +18,13 @@ import secrets
 import sys
 from pathlib import Path
 
-from autosphere.data.generate import DEFAULT_SEED, TABLES, generate, write_dataset
+from autosphere.data.generate import (
+    DEFAULT_SEED,
+    GENERATOR_VERSION,
+    TABLES,
+    generate,
+    write_dataset,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 VAR = ROOT / "var"
@@ -89,9 +95,12 @@ def _seed_is_current() -> bool:
     if not path.exists():
         return False
     try:
-        tables = json.loads(path.read_text()).get("tables", {})
+        manifest = json.loads(path.read_text())
     except ValueError:
         return False
+    if manifest.get("generator_version") != GENERATOR_VERSION:
+        return False
+    tables = manifest.get("tables", {})
     return set(TABLES) <= set(tables) and all(
         (SEED_DIR / (t.replace(".", "_") + ".csv")).exists() for t in TABLES
     )
