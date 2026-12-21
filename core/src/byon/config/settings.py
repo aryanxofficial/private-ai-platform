@@ -62,6 +62,12 @@ class Settings(BaseSettings):
     # Key for keyed hashes of prompt/response content in the audit log (§6.10).
     audit_hmac_key: SecretStr | None = None
     audit_hmac_key_file: Path | None = None
+    # Signs chain-head checkpoints, written outside the database (§6.10). A separate key
+    # from the content HMAC key; without a path no checkpoints are written (tests only).
+    audit_checkpoint_key: SecretStr | None = None
+    audit_checkpoint_key_file: Path | None = None
+    audit_checkpoint_path: Path | None = None
+    audit_checkpoint_interval_s: float = Field(default=60.0, ge=1, le=3600)
 
     # Identity provider. The issuer is the *public* URL that appears in tokens; the
     # API reaches the IdP on the internal network, so key and discovery URLs are
@@ -95,7 +101,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _resolve_secret_files(self) -> Settings:
-        for field in ("platform_db_password", "migrator_db_password", "audit_hmac_key"):
+        for field in (
+            "platform_db_password",
+            "migrator_db_password",
+            "audit_hmac_key",
+            "audit_checkpoint_key",
+        ):
             path = getattr(self, f"{field}_file")
             if getattr(self, field) is None and path is not None:
                 setattr(self, field, read_secret_file(f"BYON_{field.upper()}_FILE", path))

@@ -15,6 +15,8 @@ networks:
 
 volumes:
   pgdata: {}
+  # Signed audit-chain checkpoints, kept outside the database (architecture §6.10).
+  audit_checkpoints: {}
 
 secrets:
   postgres_superuser_password: { file: ../../var/secrets/postgres_superuser_password }
@@ -24,6 +26,7 @@ secrets:
   autosphere_service_db_password: { file: ../../var/secrets/autosphere_service_db_password }
   keycloak_admin_password: { file: ../../var/secrets/keycloak_admin_password }
   audit_hmac_key: { file: ../../var/secrets/audit_hmac_key }
+  audit_checkpoint_key: { file: ../../var/secrets/audit_checkpoint_key }
   mcp_service_token: { file: ../../var/secrets/mcp_service_token }
   service_api_token: { file: ../../var/secrets/service_api_token }
 
@@ -61,6 +64,9 @@ services:
       BYON_PLATFORM_DB_HOST: postgres
       BYON_PLATFORM_DB_PASSWORD_FILE: /run/secrets/byon_app_db_password
       BYON_AUDIT_HMAC_KEY_FILE: /run/secrets/audit_hmac_key
+      BYON_AUDIT_CHECKPOINT_KEY_FILE: /run/secrets/audit_checkpoint_key
+      BYON_AUDIT_CHECKPOINT_PATH: /var/lib/byon/audit-checkpoints/checkpoints.jsonl
+      BYON_AUDIT_CHECKPOINT_INTERVAL_S: "10"
       BYON_ENABLE_TOOL_API: "true"   # dev only: direct tool calls through the same policy gate
       BYON_OIDC_ISSUER: http://localhost:8080/auth/realms/byon-dev
       BYON_OIDC_INTERNAL_BASE_URL: http://keycloak:8080/auth/realms/byon-dev
@@ -72,9 +78,11 @@ services:
       BYON_LLM_CHAT_MODEL: qwen3:4b
       BYON_LLM_ALLOWED_MODELS: qwen3:4b,qwen3:8b
       BYON_LLM_NUM_CTX: "4096"
-    secrets: [byon_app_db_password, audit_hmac_key, byon_biz_ro_db_password, mcp_service_token]
+    secrets:
+      [byon_app_db_password, audit_hmac_key, audit_checkpoint_key, byon_biz_ro_db_password, mcp_service_token]
     volumes:
       - ../../deployments/autosphere:/app/deployment:ro
+      - audit_checkpoints:/var/lib/byon/audit-checkpoints
     cap_drop: [ALL]
     read_only: true
     tmpfs: [/tmp]

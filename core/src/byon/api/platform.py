@@ -17,6 +17,7 @@ from typing import Any, Protocol
 import httpx
 import structlog
 
+from byon.audit.chain import CheckpointStore
 from byon.audit.events import AuditEvent
 from byon.audit.writer import AuditWriter
 from byon.config.deployment import DeploymentConfig, ToolSpec
@@ -122,6 +123,28 @@ async def verify_integrations(mcp: McpExecutor, audit: Audit, interval_s: float)
         await asyncio.sleep(interval_s)
 
 
+async def checkpoint_audit(writer: AuditWriter, store: CheckpointStore, interval_s: float) -> None:
+    """Writes the audit chain head to the checkpoint store whenever it has moved."""
+    last = store.last()
+    last_id = last.event_id if last else None
+    while True:
+        try:
+            last_id = await writer.checkpoint(store, last_id)
+        except Exception:
+            log.warning("audit.checkpoint_failed")
+        await asyncio.sleep(interval_s)
+
+
+def checkpoint_store(settings: Settings) -> CheckpointStore | None:
+    if settings.audit_checkpoint_path is None:
+        return None
+    if settings.audit_checkpoint_key is None:
+        raise RuntimeError("BYON_AUDIT_CHECKPOINT_KEY_FILE is required with a checkpoint path")
+    return CheckpointStore(
+        settings.audit_checkpoint_path, settings.audit_checkpoint_key.get_secret_value().encode()
+    )
+
+
 @asynccontextmanager
 async def build_platform(
     settings: Settings, deployment: DeploymentConfig
@@ -130,6 +153,7 @@ async def build_platform(
         raise RuntimeError("BYON_AUDIT_HMAC_KEY_FILE is required: audit cannot be disabled")
     registry = ToolRegistry(deployment)  # validates every tool's SQL; fails fast
     check_model_allowed(settings.llm_chat_model, parse_allowed_clients(settings.llm_allowed_models))
+    store = checkpoint_store(settings)
     engine = platform_engine(settings)
     sql = SqlExecutor(deployment.connections, settings.secrets_dir)
     try:
@@ -155,6 +179,15 @@ async def build_platform(
             tools = ToolService(
                 registry, DispatchExecutor(sql, knowledge, mcp), audit, deployment.roles
             )
+            background = (
+                [
+                    asyncio.create_task(
+                        checkpoint_audit(audit, store, settings.audit_checkpoint_interval_s)
+                    )
+                ]
+                if store is not None
+                else []
+            )
             verifier = (
                 asyncio.create_task(verify_integrations(mcp, audit, settings.mcp_verify_interval_s))
                 if deployment.mcp_servers
@@ -176,10 +209,13 @@ async def build_platform(
                     ),
                 )
             finally:
-                if verifier is not None:
-                    verifier.cancel()
+                for task in [*background, *([verifier] if verifier else [])]:
+                    task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
-                        await verifier
+                        await task
+                if store is not None:
+                    with contextlib.suppress(Exception):
+                        await audit.checkpoint(store, None)  # final head on shutdown
     finally:
         await sql.close()
         await engine.dispose()

@@ -28,7 +28,9 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     uv sync --frozen --no-dev --package byon --no-editable
 
 FROM python:3.12-slim AS runtime
-RUN useradd --system --uid 10001 --no-create-home byon
+RUN useradd --system --uid 10001 --no-create-home byon \
+    && mkdir -p /var/lib/byon/audit-checkpoints \
+    && chown 10001 /var/lib/byon/audit-checkpoints && chmod 700 /var/lib/byon/audit-checkpoints
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
