@@ -19,6 +19,18 @@ class Quantity:
     name: str
     text: str
     value: int
+    bound: str | None = None  # "min" / "max" when a direction word precedes the amount
+
+
+def _bound(before: str, spec: QuantitySpec) -> str | None:
+    """Direction from the words right before the amount, e.g. "under" -> max."""
+    words = re.sub(r"[^a-z0-9 ]+", " ", before.lower()).split()[-4:]
+    tail = " ".join(words)
+    for bound, phrases in spec.bounds.items():
+        for phrase in phrases:
+            if tail == phrase.lower() or tail.endswith(" " + phrase.lower()):
+                return bound
+    return None
 
 
 def extract(question: str, specs: list[QuantitySpec]) -> list[Quantity]:
@@ -31,11 +43,11 @@ def extract(question: str, specs: list[QuantitySpec]) -> list[Quantity]:
             if factor is None:
                 continue
             try:
-                found.append(
-                    Quantity(spec.name, match.group(0).strip(), round(float(number) * factor))
-                )
+                value = round(float(number) * factor)
             except ValueError:
                 continue
+            bound = _bound(question[: match.start()], spec)
+            found.append(Quantity(spec.name, match.group(0).strip(), value, bound))
     return found
 
 
@@ -61,3 +73,21 @@ def missing_quantities(
         if not used:
             missing.append(q)
     return missing
+
+
+def apply_bounded(
+    quantities: list[Quantity], steps: list[tuple[ToolSpec, dict[str, Any]]]
+) -> list[str]:
+    """Set range parameters from amounts whose direction is unambiguous ("under 1 crore"
+    -> max_price = 10000000), overriding whatever the model wrote. Returns the corrected
+    "tool.param" names, for the audit log."""
+    corrected = []
+    for q in quantities:
+        if q.bound is None:
+            continue
+        for tool, args in steps:
+            for name, p in tool.params.items():
+                if p.quantity == q.name and p.bound == q.bound and args.get(name) != q.value:
+                    args[name] = q.value
+                    corrected.append(f"{tool.name}.{name}")
+    return corrected

@@ -12,6 +12,9 @@ assistant:
     - name: amount
       pattern: "(\\d+(?:\\.\\d+)?)\\s*(k|thousand)\\b"
       units: {k: 1000, thousand: 1000}
+      bounds:
+        max: [under, "up to"]
+        min: [over]
   examples:
     - question: "Open orders up to 2k?"
       steps: [{tool: orders.search, args: {status: open, max_total: 2000}}]

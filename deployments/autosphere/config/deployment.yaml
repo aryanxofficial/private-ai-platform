@@ -34,6 +34,11 @@ assistant:
     - name: amount_inr
       pattern: "(\\d+(?:\\.\\d+)?)\\s*(lakhs?|lacs?|crores?|cr)\\b"
       units: {lakh: 100000, lakhs: 100000, lac: 100000, lacs: 100000, crore: 10000000, crores: 10000000, cr: 10000000}
+      # A direction word right before the amount lets the platform set the price filter
+      # itself (e.g. "under 1 crore" -> max price 10000000).
+      bounds:
+        max: [under, below, "up to", upto, "less than", "lower than", within, "no more than", "not more than", max, maximum, budget, "budget of", "budget is"]
+        min: [above, over, "more than", "at least", "greater than", "higher than", "starting from", "starting at", min, minimum, between]
   # Worked examples for the planner, shown only when their tools are visible to the user.
   # Keep them different from the eval questions in eval/routing.yaml.
   examples:
@@ -53,5 +58,7 @@ assistant:
       steps: [{tool: knowledge.search, args: {query: vehicle return policy}}]
     - question: "How often should a CNG car be serviced?"
       steps: [{tool: knowledge.search, args: {query: CNG service interval}}]
+    - question: "What is the maximum discount a manager can approve?"
+      steps: [{tool: knowledge.search, args: {query: manager discount approval limit}}]
     - question: "What will the weather be tomorrow?"
       outcome: out_of_scope

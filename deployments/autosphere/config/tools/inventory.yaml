@@ -15,9 +15,9 @@ x-filters: &filters
     enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
     label: Model
   min_price_inr:
-    {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price from, format: inr, quantity: amount_inr}
+    {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price from, format: inr, quantity: amount_inr, bound: min}
   max_price_inr:
-    {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price up to, format: inr, quantity: amount_inr}
+    {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price up to, format: inr, quantity: amount_inr, bound: max}
   city: {type: string, max_length: 60, pattern: "^[A-Za-z .-]+$", label: City}
 
 x-on-road: &on_road
@@ -87,9 +87,9 @@ tools:
         enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
         label: Model
       min_price_inr:
-        {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price from, format: inr, quantity: amount_inr}
+        {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price from, format: inr, quantity: amount_inr, bound: min}
       max_price_inr:
-        {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price up to, format: inr, quantity: amount_inr}
+        {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price up to, format: inr, quantity: amount_inr, bound: max}
       city: {type: string, max_length: 60, pattern: "^[A-Za-z .-]+$", label: City}
     sql: |
       SELECT CASE CAST(:group_by AS text)

@@ -109,3 +109,13 @@ def test_stock_summary_states_grouping_first_and_models_are_closed() -> None:
         spec = REG.get(name)
         assert spec is not None
         assert "Nimbus EV" in (spec.params["model_name"].enum or [])
+
+
+def test_amount_directions() -> None:
+    q = CFG.assistant.quantities
+    got = {x.text: x.bound for x in extract("diesel cars under 1 crore in Mumbai", q)}
+    assert got == {"1 crore": "max"}
+    assert [x.bound for x in extract("SUVs above 20 lakh", q)] == ["min"]
+    assert [x.bound for x in extract("between 6 lakh and 9 lakh", q)] == ["min", None]
+    assert [x.bound for x in extract("my budget is 15 lakh", q)] == ["max"]
+    assert [x.bound for x in extract("the 15 lakh variant", q)] == [None]

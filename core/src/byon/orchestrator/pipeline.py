@@ -28,7 +28,7 @@ from byon.orchestrator.prompts import (
     estimated_tokens,
     planner_messages,
 )
-from byon.orchestrator.quantities import Quantity, extract, missing_quantities
+from byon.orchestrator.quantities import Quantity, apply_bounded, extract, missing_quantities
 from byon.tools.presentation import present
 from byon.tools.service import ToolCallError, ToolContext, ToolDeniedError, ToolService
 
@@ -141,11 +141,13 @@ class Orchestrator:
             except ValidationError:
                 await self._audit_event(run, "plan.invalid", reason=f"attempt_{attempt}")
                 continue
-            unapplied = (
-                missing_quantities(quantities, self._resolved_steps(plan))
-                if plan.outcome == "tools"
-                else []
-            )
+            steps = self._resolved_steps(plan) if plan.outcome == "tools" else []
+            # Amounts with an unambiguous direction are placed by code, not the model.
+            if corrected := apply_bounded(quantities, steps):
+                await self._audit_event(
+                    run, "plan.corrected", reason="bounded_quantity", details={"params": corrected}
+                )
+            unapplied = missing_quantities(quantities, steps) if steps else []
             if not unapplied:
                 return _PlanResult(plan)
             await self._audit_event(

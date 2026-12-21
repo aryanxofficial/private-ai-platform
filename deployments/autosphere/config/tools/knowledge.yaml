@@ -4,8 +4,9 @@
 tools:
   - name: knowledge.search
     description: >-
-      Search internal documents: policies, warranty terms, showroom SOPs and service
-      manuals. Use for "what is our policy", "how do I", "is X covered", or procedures.
+      Search internal documents: policies, warranty terms, guidelines (discounts, margins,
+      approvals), showroom SOPs and service manuals. Use for rules, limits, procedures,
+      "what is our policy", "how do I" and "is X covered".
     source: knowledge
     required_permission: knowledge:read
     collections: [policies, sales_sop, service_manuals, manager_guidelines]

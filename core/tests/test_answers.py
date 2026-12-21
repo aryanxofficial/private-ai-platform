@@ -82,7 +82,7 @@ def test_stated_amount_must_be_applied_retry_succeeds(
     llm.plan("tools", [("orders.search", {"status": "open"})])  # forgets the amount
     llm.plan("tools", [("orders.search", {"status": "open", "max_total": 5000})])
     with app_client() as c:
-        evs = ask(c, bearer(), "open orders under 5k")
+        evs = ask(c, bearer(), "open orders of 5k")  # no direction word: model must apply it
     plans = [x for x in llm.calls if x["kind"] == "plan"]
     assert len(plans) == 2
     assert "Values in the question: 5k = 5000" in plans[0]["messages"][-1]["content"]
@@ -100,7 +100,7 @@ def test_stated_amount_never_applied_means_no_query(
     llm.plan("tools", [("orders.search", {})])
     llm.plan("tools", [("orders.search", {"max_total": 50})])  # wrong value
     with app_client() as c:
-        evs = ask(c, bearer(), "orders up to 5k")
+        evs = ask(c, bearer(), "orders around 5k")
     assert services["executor"].calls == []
     notice = next(e for e in evs if e["type"] == "notice")["message"]
     assert "“5k”" in notice
@@ -177,3 +177,31 @@ def test_unknown_quantity_rejected_at_load(tmp_path: Path) -> None:
     tools.write_text(tools.read_text().replace("quantity: amount", "quantity: weight"))
     with pytest.raises(DeploymentConfigError, match="unknown quantity"):
         ToolRegistry(load_deployment(tmp_path / "d"))
+
+
+def test_amount_with_direction_is_placed_by_code(
+    app_client: Any, bearer: Any, llm: Any, services: Any
+) -> None:
+    """'under 5k' -> max_total = 5000, whatever the model wrote (Mac eval: '1 crore')."""
+    llm.plan("tools", [("orders.search", {"status": "open", "max_total": 50})])
+    with app_client() as c:
+        evs = ask(c, bearer(), "open orders under 5k")
+    assert [x["kind"] for x in llm.calls] == ["plan"]  # no retry needed
+    assert services["executor"].calls[-1][1]["max_total"] == 5000
+    corrected = [r for r in services["audit"].rows if r["event_type"] == "plan.corrected"]
+    assert json.loads(corrected[0]["details"]) == {"params": ["orders.search.max_total"]}
+    assert {"label": "Total up to", "value": "\u20b95,000"} in next(
+        e for e in evs if e["type"] == "table"
+    )["filters"]
+
+
+def test_direction_without_matching_param_is_not_forced(
+    app_client: Any, bearer: Any, llm: Any, services: Any
+) -> None:
+    """'over 5k' is a min bound; orders.search has only a max, so code doesn't touch it
+    and the existing check (amount not applied -> retry -> refuse) still applies."""
+    llm.plan("tools", [("orders.search", {})])
+    llm.plan("tools", [("orders.search", {})])
+    with app_client() as c:
+        ask(c, bearer(), "orders over 5k")
+    assert services["executor"].calls == []

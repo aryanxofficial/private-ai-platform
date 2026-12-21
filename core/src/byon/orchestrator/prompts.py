@@ -22,6 +22,9 @@ Rules:
 - outcome "clarify": too ambiguous to pick a tool or arguments; ask one short question.
 - outcome "out_of_scope": no listed tool can answer it, or it asks to change or delete data.
 - Fill an argument only if the question states or clearly implies it. Never invent values.
+- Questions about rules, limits, approvals, guidelines or procedures are answered by a
+  document search tool if one is listed; use outcome "out_of_scope" only when no listed
+  tool could plausibly hold the answer.
 - Pick the tool whose results directly contain what was asked. For "how many" or "total"
   questions, prefer a tool that returns counts over one that lists records.
 - If the question states an amount, set the matching argument to the exact value listed

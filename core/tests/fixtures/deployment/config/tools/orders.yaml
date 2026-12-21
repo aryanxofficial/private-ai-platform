@@ -6,7 +6,7 @@ tools:
     connection: shop
     params:
       status: {type: string, enum: [open, shipped], label: Status}
-      max_total: {type: integer, minimum: 0, label: Total up to, format: inr, quantity: amount}
+      max_total: {type: integer, minimum: 0, label: Total up to, format: inr, quantity: amount, bound: max}
       note: {type: string, max_length: 40}
     sql: |
       SELECT id, status, total FROM sales.v_orders

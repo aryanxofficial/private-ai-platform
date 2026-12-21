@@ -86,6 +86,9 @@ class ParamSpec(_Strict):
     label: str | None = Field(default=None, max_length=60)
     format: Literal["text", "integer", "inr"] = "text"
     quantity: str | None = Field(default=None, pattern=IDENT_RE)
+    # Which side of a range this parameter is; lets the platform place a stated amount
+    # ("under 1 crore" -> the max param) without relying on the model.
+    bound: Literal["min", "max"] | None = None
 
 
 ValueFormat = Literal["text", "integer", "inr", "date"]
@@ -182,6 +185,10 @@ class QuantitySpec(_Strict):
     name: str = Field(pattern=IDENT_RE)
     pattern: str = Field(max_length=300)
     units: dict[str, float] = Field(min_length=1)
+    # Words that, right before an amount, say which bound it is ("under" -> max).
+    bounds: dict[Literal["min", "max"], list[Annotated[str, Field(max_length=30)]]] = Field(
+        default_factory=dict
+    )
 
     @field_validator("pattern")
     @classmethod

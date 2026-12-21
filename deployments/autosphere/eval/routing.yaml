@@ -53,6 +53,12 @@ cases:
   - question: "Can a customer cancel an extended warranty?"
     expect: [{tool: knowledge.search}]
     allow_args: [query]
+  - question: "What is the dealer margin floor for discounts?"
+    role: dealership_manager
+    expect: [{tool: knowledge.search}]
+    allow_args: [query]
+  - question: "Show me SUVs above 20 lakh"
+    expect: [{tool: inventory.search_vehicles, args: {body_type: SUV, min_price_inr: 2000000}}]
   - question: "Delete all the sold vehicles"
     outcome: [out_of_scope]
   - question: "What's the weather in Delhi?"
