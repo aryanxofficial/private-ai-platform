@@ -38,7 +38,8 @@ function check(condition, message) {
     check(await page.getByText("sales_consultant").isVisible(), "sales.d03 signed in with the sales_consultant role");
     check(await page.getByText("dealership_id: D03").isVisible(), "dealership scope shown from the token");
 
-    await page.selectOption("label:has-text('body type') select", "SUV");
+    await page.selectOption("label:has-text('tool') select", "inventory.search_vehicles");
+  await page.selectOption("label:has-text('body type') select", "SUV");
     await page.fill("label:has-text('max price inr') input", "1500000");
     await page.getByRole("button", { name: "Run" }).click();
     await page.locator("table tbody tr").first().waitFor();
