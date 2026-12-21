@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, create_model
 
 from byon.config.deployment import DeploymentConfig, DeploymentConfigError, ParamSpec, ToolSpec
+from byon.tools.presentation import TemplateError, check_template
 from byon.tools.sql_guard import UnsafeSqlError, check_tool_sql
 
 
@@ -75,6 +76,31 @@ class ToolRegistry:
             except UnsafeSqlError as exc:
                 raise DeploymentConfigError(f"tool {name}: {exc}") from exc
             self._args[name] = build_args_model(tool)
+            if tool.presentation is not None:
+                for template in (tool.presentation.summary, tool.presentation.empty):
+                    try:
+                        check_template(template, list(tool.columns))
+                    except TemplateError as exc:
+                        raise DeploymentConfigError(f"tool {name}: {exc}") from exc
+            known_quantities = {q.name for q in deployment.assistant.quantities}
+            for pname, pspec in tool.params.items():
+                if pspec.quantity and pspec.quantity not in known_quantities:
+                    raise DeploymentConfigError(
+                        f"tool {name}.{pname}: unknown quantity {pspec.quantity!r}"
+                    )
+        for example in deployment.assistant.examples:
+            for step in example.steps:
+                if step.tool not in self._tools:
+                    raise DeploymentConfigError(
+                        f"example {example.question!r}: unknown tool {step.tool}"
+                    )
+                try:
+                    self.validate_args(step.tool, step.args)
+                except ValidationError as exc:
+                    raise DeploymentConfigError(
+                        f"example {example.question!r}: invalid args for {step.tool}: "
+                        f"{exc.error_count()} error(s)"
+                    ) from exc
 
     def __iter__(self) -> Iterator[ToolSpec]:
         return iter(self._tools.values())

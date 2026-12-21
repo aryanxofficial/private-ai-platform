@@ -112,7 +112,16 @@ export function ToolRunner(props: { tools: Tool[] }) {
       </form>
       <p className="muted">{tool.description}</p>
       {error && <p className="error">{error}</p>}
-      {result && <DataTable columns={result.columns} rows={result.rows} truncated={result.truncated} />}
+      {result && (
+        <DataTable
+          title={result.title}
+          columns={result.columns}
+          labels={result.labels}
+          formats={result.formats}
+          rows={result.rows}
+          truncated={result.truncated}
+        />
+      )}
     </section>
   );
 }

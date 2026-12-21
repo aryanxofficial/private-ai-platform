@@ -24,7 +24,28 @@ connections:
 # Prompt guidance specific to this customer. The core's prompts are generic.
 assistant:
   planner_hints:
-    - "Money is in Indian rupees as an integer: 1 lakh = 100000, 1 crore = 10000000."
     - "Vehicle body types are Hatchback, Sedan, SUV, MUV and Pickup; EV means an electric vehicle."
+    - "All prices in this system are ex-showroom prices in Indian rupees."
   answer_hints:
-    - "Write prices in Indian style, e.g. ₹14.2 lakh or ₹14,20,000."
+    - "Write prices in Indian style, e.g. ₹14.2 lakh or ₹14,20,000, and say they are ex-showroom."
+  # Amounts are parsed by code, given to the planner as exact values, and checked
+  # against the plan before anything runs (D18).
+  quantities:
+    - name: amount_inr
+      pattern: "(\\d+(?:\\.\\d+)?)\\s*(lakhs?|lacs?|crores?|cr)\\b"
+      units: {lakh: 100000, lakhs: 100000, lac: 100000, lacs: 100000, crore: 10000000, crores: 10000000, cr: 10000000}
+  # Worked examples for the planner, shown only when their tools are visible to the user.
+  # Keep them different from the eval questions in eval/routing.yaml.
+  examples:
+    - question: "How many SUVs do we have?"
+      steps: [{tool: inventory.stock_summary, args: {group_by: body_type, body_type: SUV}}]
+    - question: "Which SUVs are available under ₹15 lakh?"
+      steps: [{tool: inventory.search_vehicles, args: {body_type: SUV, max_price_inr: 1500000}}]
+    - question: "Show me diesel sedans in Pune"
+      steps: [{tool: inventory.search_vehicles, args: {body_type: Sedan, fuel_type: Diesel, city: Pune}}]
+    - question: "How much stock does each dealership have?"
+      steps: [{tool: inventory.stock_summary, args: {group_by: dealership}}]
+    - question: "Where can I find a Summit?"
+      steps: [{tool: inventory.vehicle_availability, args: {model_name: Summit}}]
+    - question: "What will the weather be tomorrow?"
+      outcome: out_of_scope

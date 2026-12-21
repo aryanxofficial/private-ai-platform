@@ -21,8 +21,8 @@ untrusted user input: it never grants tools, scopes or collections.
 | Event | Data | Meaning |
 |-------|------|---------|
 | `meta` | `{"request_id", "conversation_id"}` | First event. Correlates with the audit log. |
-| `token` | `{"text"}` | A piece of the answer text. Rendered as plain text, never as markdown or HTML. |
-| `table` | `{"tool", "columns", "rows", "truncated"}` | A tool result, rendered from the rows themselves (§4.2). |
+| `token` | `{"text"}` | Answer text. For database tools it is one event composed from the rows (D18); for prose tools it streams. Always plain text, never markdown or HTML. |
+| `table` | `{"tool", "title", "columns", "labels", "formats", "rows", "truncated", "filters", "notes"}` | A tool result, rendered from the rows. `labels`/`formats` come from the tool's YAML; `filters` are the applied arguments as shown to the user; `notes` are fixed caveats (D18). |
 | `citation` | `{"source", "section"}` | A document section the answer used (M2). |
 | `notice` | `{"message"}` | Neutral information, e.g. a request outside the user's permissions. |
 | `error` | `{"message"}` | The request failed; the message is safe to show. |

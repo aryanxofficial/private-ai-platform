@@ -50,7 +50,10 @@ export interface Tool {
 
 export interface ToolResult {
   tool: string;
+  title: string;
   columns: string[];
+  labels: string[];
+  formats: string[];
   rows: unknown[][];
   row_count: number;
   truncated: boolean;

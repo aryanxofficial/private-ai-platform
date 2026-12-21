@@ -21,7 +21,7 @@ input, select { padding: 6px 8px; border: 1px solid #c5ccd6; border-radius: 6px;
 .table-wrap { overflow-x: auto; margin-top: 12px; }
 table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eceff3; }
-th { text-transform: capitalize; background: #f8f9fb; }
+th { background: #f8f9fb; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .turns { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .turn { padding: 8px 12px; border-radius: 8px; }
@@ -30,3 +30,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .turn p { margin: 0; white-space: pre-wrap; }
 .composer { display: flex; gap: 8px; }
 .composer input { flex: 1; }
+h3 { font-size: 0.95rem; margin: 4px 0 8px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.filters .badge { margin-left: 0; }
+.note { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid #d29922; background: #fff8e6; font-size: 0.85rem; }
+.answer { font-weight: 500; }

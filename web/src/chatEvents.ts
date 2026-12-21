@@ -4,7 +4,18 @@
 export type ChatEvent =
   | { type: "meta"; request_id: string; conversation_id: string }
   | { type: "token"; text: string }
-  | { type: "table"; tool: string; columns: string[]; rows: unknown[][]; truncated: boolean }
+  | {
+      type: "table";
+      tool: string;
+      title?: string;
+      columns: string[];
+      labels?: string[];
+      formats?: string[];
+      rows: unknown[][];
+      truncated: boolean;
+      filters?: { label: string; value: string }[];
+      notes?: string[];
+    }
   | { type: "citation"; source: string; section: string }
   | { type: "notice"; message: string }
   | { type: "error"; message: string }

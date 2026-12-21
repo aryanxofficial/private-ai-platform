@@ -28,15 +28,13 @@ def test_happy_path_plan_execute_answer(
     app_client: Any, bearer: Any, llm: Any, services: Any
 ) -> None:
     llm.plan("tools", [("orders.search", {"status": "open"})])
-    llm.answers.append("Two open orders matched.")
     with app_client() as c:
         evs = ask(c, bearer(), f"Which orders are open? {CANARY}")
-    assert [e["type"] for e in evs] == ["meta", "table", *["token"] * 4, "done"]
+    assert [e["type"] for e in evs] == ["meta", "table", "token", "done"]
     assert evs[1]["rows"] == [[1], [2]]
-    assert (
-        "".join(e["text"] for e in evs if e["type"] == "token").strip()
-        == "Two open orders matched."
-    )
+    # D18: the answer is composed from the rows, not written by the model.
+    assert evs[2]["text"] == "2 orders match (Status: open); highest ID 2."
+    assert [x["kind"] for x in llm.calls] == ["plan"]
     assert services["executor"].calls == [
         ("orders.search", {"status": "open", "max_total": None, "note": None})
     ]
@@ -65,7 +63,9 @@ def test_planner_only_sees_permitted_tools(app_client: Any, bearer: Any, llm: An
         for v in plan_call["schema"]["properties"]["steps"]["items"]["anyOf"]
     }
     assert allowed == {"reports.summary"}
-    assert "orders.search" not in plan_call["messages"][0]["content"]
+    system = plan_call["messages"][0]["content"]
+    assert "orders.search" not in system  # neither in the tool list nor in the examples
+    assert "Summary please" in system
 
 
 def test_model_naming_a_forbidden_tool_is_refused_by_the_gate(

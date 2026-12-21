@@ -81,6 +81,39 @@ class ParamSpec(_Strict):
     maximum: float | None = None
     max_length: int | None = Field(default=None, ge=1, le=500)
     pattern: str | None = None
+    # Presentation and checks (D18): how the applied filter is shown to the user, and
+    # which quantity extracted from the question it must agree with.
+    label: str | None = Field(default=None, max_length=60)
+    format: Literal["text", "integer", "inr"] = "text"
+    quantity: str | None = Field(default=None, pattern=IDENT_RE)
+
+
+ValueFormat = Literal["text", "integer", "inr", "date"]
+
+
+class ColumnSpec(_Strict):
+    label: str = Field(max_length=60)
+    format: ValueFormat = "text"
+
+
+class Caveat(_Strict):
+    """A fixed note shown when the question mentions any of ``when`` (case-insensitive),
+    e.g. asking for on-road prices when only ex-showroom prices exist."""
+
+    when: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(min_length=1)
+    text: str = Field(max_length=300)
+
+
+class Presentation(_Strict):
+    """Deterministic answer composition (D18). Templates may use {row_count}, {filters},
+    {total:col}, {min:col}, {max:col} and {value:col} (first row); values are formatted
+    by the column's format. No expressions, no code."""
+
+    title: str = Field(max_length=80)
+    summary: str = Field(max_length=300)
+    empty: str = Field(max_length=300)
+    notes: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=5)
+    caveats: list[Caveat] = Field(default_factory=list, max_length=5)
 
 
 class BoundParam(_Strict):
@@ -101,6 +134,12 @@ class ToolSpec(_Strict):
     sql: str
     max_rows: int = Field(default=50, ge=1, le=200)
     timeout_s: float = Field(default=5.0, gt=0, le=10)
+    # Display labels and formats for result columns; columns not listed are shown as text.
+    columns: dict[str, ColumnSpec] = Field(default_factory=dict)
+    presentation: Presentation | None = None
+    # "template": the platform writes the answer from the rows (default, D18).
+    # "llm": the model summarises the rows (only for tools that need prose).
+    answer_mode: Literal["template", "llm"] = "template"
 
     @model_validator(mode="after")
     def _params_consistent(self) -> ToolSpec:
@@ -115,9 +154,41 @@ class ToolSpec(_Strict):
         return self
 
 
+class QuantitySpec(_Strict):
+    """Deterministic extraction of amounts from the question, e.g. "2.5 million" -> 2500000.
+    ``pattern`` must have two groups: the number and the unit (a key of ``units``)."""
+
+    name: str = Field(pattern=IDENT_RE)
+    pattern: str = Field(max_length=300)
+    units: dict[str, float] = Field(min_length=1)
+
+    @field_validator("pattern")
+    @classmethod
+    def _two_groups(cls, value: str) -> str:
+        if re.compile(value).groups != 2:
+            raise ValueError("quantity pattern needs exactly two groups: number and unit")
+        return value
+
+
+class ExampleStep(_Strict):
+    tool: str
+    args: dict[str, Any] = Field(default_factory=dict)
+
+
+class PlanExample(_Strict):
+    """A worked example shown to the planner when its tools are visible to the caller."""
+
+    question: str = Field(max_length=200)
+    outcome: Literal["tools", "clarify", "out_of_scope"] = "tools"
+    steps: list[ExampleStep] = Field(default_factory=list, max_length=3)
+
+
 class AssistantSpec(_Strict):
     """Deployment-specific guidance for prompts (units, vocabulary). The core prompts stay
     generic; anything customer-specific is added here."""
+
+    examples: list[PlanExample] = Field(default_factory=list, max_length=12)
+    quantities: list[QuantitySpec] = Field(default_factory=list, max_length=5)
 
     planner_hints: list[Annotated[str, Field(max_length=200)]] = Field(
         default_factory=list, max_length=10

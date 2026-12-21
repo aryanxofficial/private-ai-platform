@@ -33,8 +33,27 @@ describe("DataTable", () => {
     render(<DataTable columns={["model_name", "price"]} rows={[["<img src=x onerror=alert(1)>", 1450000]]} truncated />);
     expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeTruthy();
     expect(document.querySelector("img")).toBeNull();
-    expect(screen.getByText((1450000).toLocaleString("en-IN"))).toBeTruthy();
+    expect(screen.getByText("14,50,000")).toBeTruthy();
     expect(screen.getByText(/first 1 rows/)).toBeTruthy();
+  });
+
+  it("uses labels, INR formats, filters and notes from the platform", () => {
+    render(
+      <DataTable
+        title="Vehicles in stock"
+        columns={["model_name", "ex_showroom_price_inr"]}
+        labels={["Model", "Ex-showroom price"]}
+        formats={["text", "inr"]}
+        rows={[["Ridge", 1234567]]}
+        truncated={false}
+        filters={[{ label: "Body type", value: "SUV" }]}
+        notes={["Prices shown are ex-showroom."]}
+      />,
+    );
+    expect(screen.getByText("Ex-showroom price")).toBeTruthy();
+    expect(screen.getByText("₹12,34,567")).toBeTruthy();
+    expect(screen.getByText("Body type: SUV")).toBeTruthy();
+    expect(screen.getByText("Prices shown are ex-showroom.")).toBeTruthy();
   });
 });
 

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, HTTPException, Request, status
 from pydantic import BaseModel
 
 from byon.api.auth import CallerDep, PlatformDep
+from byon.tools.presentation import present
 from byon.tools.registry import llm_schema
 from byon.tools.service import ToolCallError, ToolContext
 
@@ -23,7 +24,10 @@ class ToolOut(BaseModel):
 
 class ToolResultOut(BaseModel):
     tool: str
+    title: str
     columns: list[str]
+    labels: list[str]
+    formats: list[str]
     rows: list[list[Any]]
     row_count: int
     truncated: bool
@@ -52,8 +56,15 @@ async def invoke_tool(
         result = await svc.tools.invoke(name, args, ctx)
     except ToolCallError as exc:
         raise HTTPException(exc.status, exc.public) from None
+    tool = svc.tools.registry.get(name)
+    if tool is None:  # invoke() succeeded, so this can't happen
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "internal error")
+    shown = present(tool, {}, result.columns, result.rows, result.truncated, "")
     return ToolResultOut(
         tool=name,
+        title=shown.title,
+        labels=shown.labels,
+        formats=shown.formats,
         columns=result.columns,
         rows=result.rows,
         row_count=len(result.rows),

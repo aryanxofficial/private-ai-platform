@@ -184,6 +184,7 @@ name = "byon-bench"
 version = "0.1.0"
 source = { editable = "benchmarks" }
 dependencies = [
+    { name = "byon" },
     { name = "httpx" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
@@ -192,6 +193,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "byon", editable = "core" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.9" },

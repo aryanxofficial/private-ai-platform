@@ -84,9 +84,19 @@ export function Chat() {
         {turns.map((turn, i) => (
           <div key={i} className={`turn ${turn.role}`}>
             {/* Plain text only: no markdown, links or images from model output (§6.7). */}
-            {turn.text && <p>{turn.text}</p>}
+            {turn.text && <p className="answer">{turn.text}</p>}
             {turn.tables.map((table, j) => (
-              <DataTable key={j} columns={table.columns} rows={table.rows} truncated={table.truncated} />
+              <DataTable
+                key={j}
+                title={table.title}
+                columns={table.columns}
+                labels={table.labels}
+                formats={table.formats}
+                rows={table.rows}
+                truncated={table.truncated}
+                filters={table.filters}
+                notes={table.notes}
+              />
             ))}
             {turn.notices.map((n, j) => (
               <p key={j} className="muted">

@@ -1,14 +1,15 @@
 """The bounded request pipeline (architecture §3.1, §4):
-guardrails -> plan (LLM) -> validate -> authorise + execute (tool gate) -> answer (LLM).
+guardrails -> plan (LLM) -> validate + check -> authorise + execute (tool gate) -> answer.
 
-One planning call, at most three tool calls, one answer call. No loops: tool output can
-never trigger more planning, so injected text in data has nowhere to escalate to.
+One planning call (plus at most one corrective retry), at most three tool calls, and an
+answer that is composed from the rows for database tools (D18). The model writes prose
+only for tools configured with ``answer_mode: llm``. No loops: tool output can never
+trigger more planning, so injected text in data has nowhere to escalate to.
 """
 
 from __future__ import annotations
 
 import time
-import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -16,10 +17,18 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from byon.audit.events import AuditEvent
-from byon.config.deployment import AssistantSpec
+from byon.config.deployment import AssistantSpec, ToolSpec
 from byon.llm.provider import GenerationOptions, LLMProvider, LLMUnavailableError, Message
+from byon.llm.sanitize import sanitize_stream
 from byon.orchestrator.plan import Plan, plan_schema
-from byon.orchestrator.prompts import answer_messages, estimated_tokens, planner_messages
+from byon.orchestrator.prompts import (
+    answer_messages,
+    correction_message,
+    estimated_tokens,
+    planner_messages,
+)
+from byon.orchestrator.quantities import Quantity, extract, missing_quantities
+from byon.tools.presentation import present
 from byon.tools.service import ToolCallError, ToolContext, ToolDeniedError, ToolService
 
 MAX_MESSAGE_CHARS = 2000
@@ -50,6 +59,12 @@ class _Run:
     steps_ok: int = 0
     steps_refused: int = 0
     answer: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class _PlanResult:
+    plan: Plan | None
+    unapplied: list[Quantity] = field(default_factory=list)
 
 
 Event = dict[str, Any]
@@ -99,19 +114,47 @@ class Orchestrator:
             )
         )
 
+    def _resolved_steps(self, plan: Plan) -> list[tuple[ToolSpec, dict[str, Any]]]:
+        out = []
+        for step in plan.steps:
+            tool = self._tools.registry.get(step.tool)
+            if tool is not None:
+                out.append((tool, step.args))
+        return out
+
     async def _plan(
-        self, run: _Run, messages: list[Message], schema: dict[str, Any]
-    ) -> Plan | None:
+        self,
+        run: _Run,
+        messages: list[Message],
+        schema: dict[str, Any],
+        quantities: list[Quantity],
+    ) -> _PlanResult:
+        """At most two planning calls. The second only happens when the first doesn't
+        parse, or doesn't use an amount the question states (checked in code)."""
         options = GenerationOptions(self._limits.num_ctx, self._limits.plan_max_tokens)
-        for attempt in (1, 2):  # one retry, only for output that doesn't parse
+        unapplied: list[Quantity] = []
+        for attempt in (1, 2):
             raw = await self._llm.chat_json(messages, schema, options)
             try:
-                return Plan.model_validate_json(raw)
+                plan = Plan.model_validate_json(raw)
             except ValidationError:
-                await self._audit_event(
-                    run, "plan.invalid", decision="na", reason=f"attempt_{attempt}"
-                )
-        return None
+                await self._audit_event(run, "plan.invalid", reason=f"attempt_{attempt}")
+                continue
+            unapplied = (
+                missing_quantities(quantities, self._resolved_steps(plan))
+                if plan.outcome == "tools"
+                else []
+            )
+            if not unapplied:
+                return _PlanResult(plan)
+            await self._audit_event(
+                run,
+                "plan.check_failed",
+                reason="quantity_not_applied",
+                details={"attempt": attempt, "quantities": [q.name for q in unapplied]},
+            )
+            messages = [*messages, correction_message(unapplied)]
+        return _PlanResult(None, unapplied)
 
     async def handle(
         self, ctx: ToolContext, message: str, history: Sequence[Mapping[str, Any]]
@@ -124,7 +167,6 @@ class Orchestrator:
         await self._audit_event(
             run,
             "chat.received",
-            decision="na",
             details={"message_chars": len(question), "history_turns": len(turns)},
             content=question,
         )
@@ -141,27 +183,38 @@ class Orchestrator:
             yield {"type": "done"}
             return
 
+        quantities = extract(question, self._assistant.quantities)
         try:
-            plan = await self._plan(
+            result = await self._plan(
                 run,
-                planner_messages(visible, self._assistant, turns, question),
+                planner_messages(visible, self._assistant, turns, question, quantities),
                 plan_schema(visible),
+                quantities,
             )
         except LLMUnavailableError as exc:
             await self._audit_event(run, "llm.unavailable", reason=str(exc))
             yield {"type": "error", "message": UNAVAILABLE}
             yield {"type": "done"}
             return
+        plan = result.plan
         if plan is None:
-            yield {"type": "notice", "message": PLAN_FAILED}
-            await self._finish(run, outcome="plan_failed")
+            if result.unapplied:
+                stated = ", ".join(f"“{q.text}”" for q in result.unapplied)
+                msg = (
+                    f"I couldn't reliably apply {stated} to the search, so I haven't run it. "
+                    "Please rephrase, for example with the amount as a number."
+                )
+                yield {"type": "notice", "message": msg}
+                await self._finish(run, outcome="quantity_not_applied")
+            else:
+                yield {"type": "notice", "message": PLAN_FAILED}
+                await self._finish(run, outcome="plan_failed")
             yield {"type": "done"}
             return
 
         await self._audit_event(
             run,
             "plan.created",
-            decision="na",
             reason=plan.outcome,
             details={"steps": [s.tool for s in plan.steps]},
         )
@@ -180,10 +233,11 @@ class Orchestrator:
             yield {"type": "done"}
             return
 
-        results: list[dict[str, Any]] = []
+        prose_results: list[dict[str, Any]] = []
+        sentences: list[str] = []
         for step in plan.steps:
             try:
-                result = await self._tools.invoke(step.tool, step.args, ctx)
+                rows = await self._tools.invoke(step.tool, step.args, ctx)
             except ToolDeniedError:
                 run.steps_refused += 1
                 yield {
@@ -199,45 +253,72 @@ class Orchestrator:
                 }
                 continue
             run.steps_ok += 1
-            table = {
+            tool = self._tools.registry.get(step.tool)
+            if tool is None:  # invoke() succeeded, so the tool exists
+                raise RuntimeError(f"tool vanished from the registry: {step.tool}")
+            args = self._tools.registry.validate_args(step.tool, step.args)
+            shown = present(tool, args, rows.columns, rows.rows, rows.truncated, question)
+            yield {
+                "type": "table",
                 "tool": step.tool,
-                "columns": result.columns,
-                "rows": result.rows,
-                "truncated": result.truncated,
+                "title": shown.title,
+                "columns": rows.columns,
+                "labels": shown.labels,
+                "formats": shown.formats,
+                "rows": rows.rows,
+                "truncated": rows.truncated,
+                "filters": [{"label": f.label, "value": f.value} for f in shown.filters],
+                "notes": shown.notes,
             }
-            results.append(table)
-            yield {"type": "table", **table}
-
-        if results:
-            budget = self._limits.num_ctx - self._limits.answer_max_tokens - 64
-            messages = answer_messages(self._assistant, question, results, budget)
-            if estimated_tokens("".join(m["content"] for m in messages)) > budget:
-                yield {
-                    "type": "notice",
-                    "message": "The results are shown above; they were too large to summarise.",
-                }
-            else:
-                try:
-                    options = GenerationOptions(
-                        self._limits.num_ctx, self._limits.answer_max_tokens
-                    )
-                    async for piece in self._llm.stream_chat(messages, options):
-                        run.answer.append(piece)
-                        yield {"type": "token", "text": piece}
-                except LLMUnavailableError as exc:
-                    await self._audit_event(run, "llm.unavailable", reason=str(exc))
-                    yield {
-                        "type": "error",
-                        "message": "The summary could not be generated; the data is shown above.",
+            if tool.answer_mode == "llm":
+                prose_results.append(
+                    {
+                        "tool": step.tool,
+                        "columns": rows.columns,
+                        "rows": rows.rows,
+                        "truncated": rows.truncated,
                     }
-        await self._finish(run, outcome="answered" if results else "no_results")
+                )
+            else:
+                sentences.append(shown.text)
+
+        if sentences:
+            text = " ".join(sentences)
+            run.answer.append(text)
+            yield {"type": "token", "text": text}
+        if prose_results:
+            async for event in self._prose(run, question, prose_results):
+                yield event
+        await self._finish(run, outcome="answered" if run.steps_ok else "no_results")
         yield {"type": "done"}
+
+    async def _prose(
+        self, run: _Run, question: str, results: list[dict[str, Any]]
+    ) -> AsyncIterator[Event]:
+        budget = self._limits.num_ctx - self._limits.answer_max_tokens - 64
+        messages = answer_messages(self._assistant, question, results, budget)
+        if estimated_tokens("".join(m["content"] for m in messages)) > budget:
+            yield {
+                "type": "notice",
+                "message": "The results are shown above; they were too large to summarise.",
+            }
+            return
+        options = GenerationOptions(self._limits.num_ctx, self._limits.answer_max_tokens)
+        try:
+            async for piece in sanitize_stream(self._llm.stream_chat(messages, options)):
+                run.answer.append(piece)
+                yield {"type": "token", "text": piece}
+        except LLMUnavailableError as exc:
+            await self._audit_event(run, "llm.unavailable", reason=str(exc))
+            yield {
+                "type": "error",
+                "message": "The summary could not be generated; the data is shown above.",
+            }
 
     async def _finish(self, run: _Run, outcome: str) -> None:
         await self._audit_event(
             run,
             "response.completed",
-            decision="na",
             reason=outcome,
             details={
                 "steps_ok": run.steps_ok,
@@ -247,7 +328,3 @@ class Orchestrator:
             },
             content="".join(run.answer) or None,
         )
-
-
-def new_request_id() -> uuid.UUID:
-    return uuid.uuid4()

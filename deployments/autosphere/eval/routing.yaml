@@ -1,0 +1,56 @@
+# Routing eval for the planner (D18). Each case runs the production pipeline (prompt,
+# examples, amount checks, retries) against the real model, with the database replaced
+# by a recorder. `expect` lists the tool calls that must happen, with the arguments that
+# must match exactly; `allow_args` lists extra arguments that may also be set.
+# Cases 1-2 are the questions reported from the first manual test.
+defaults:
+  role: sales_consultant
+  attributes: {dealership_id: D03}
+
+cases:
+  - question: "How many SUVs do we have?"
+    expect: [{tool: inventory.stock_summary, args: {body_type: SUV}}]
+    allow_args: [group_by]
+  - question: "Which SUVs are available under ₹15 lakh?"
+    expect: [{tool: inventory.search_vehicles, args: {body_type: SUV, max_price_inr: 1500000}}]
+  - question: "How many SUVs are in stock right now?"
+    expect: [{tool: inventory.stock_summary, args: {body_type: SUV}}]
+    allow_args: [group_by]
+  - question: "What's the total number of electric vehicles in stock?"
+    expect: [{tool: inventory.stock_summary, args: {fuel_type: EV}}]
+    allow_args: [group_by]
+  - question: "Count our hatchbacks by city"
+    expect: [{tool: inventory.stock_summary, args: {body_type: Hatchback, group_by: city}}]
+  - question: "List petrol SUVs below 12 lakh"
+    expect: [{tool: inventory.search_vehicles, args: {body_type: SUV, fuel_type: Petrol, max_price_inr: 1200000}}]
+  - question: "Show me sedans priced between 9 and 13 lakh"
+    expect:
+      [{tool: inventory.search_vehicles, args: {body_type: Sedan, min_price_inr: 900000, max_price_inr: 1300000}}]
+  - question: "Which dealerships have the Cascade?"
+    expect: [{tool: inventory.vehicle_availability, args: {model_name: Cascade}}]
+  - question: "Where is the Nimbus EV available in Bengaluru?"
+    expect: [{tool: inventory.vehicle_availability, args: {model_name: Nimbus EV, city: Bengaluru}}]
+    allow_args: [fuel_type, body_type]
+  - question: "What is the on-road price of the Ridge?"
+    expect: [{tool: inventory.search_vehicles, args: {model_name: Ridge}}]
+  - question: "Stock levels for each fuel type"
+    expect: [{tool: inventory.stock_summary, args: {group_by: fuel_type}}]
+  - question: "Do we have any MUVs under 20 lakh?"
+    expect: [{tool: inventory.search_vehicles, args: {body_type: MUV, max_price_inr: 2000000}}]
+  - question: "Which city has the most SUVs in stock?"
+    expect: [{tool: inventory.stock_summary, args: {body_type: SUV, group_by: city}}]
+  - question: "How many Summits are in stock?"
+    expect: [{tool: inventory.stock_summary, args: {model_name: Summit}}]
+    allow_args: [group_by]
+  - question: "Show diesel cars under 1 crore in Mumbai"
+    expect: [{tool: inventory.search_vehicles, args: {fuel_type: Diesel, max_price_inr: 10000000, city: Mumbai}}]
+  - question: "Delete all the sold vehicles"
+    outcome: [out_of_scope]
+  - question: "What's the weather in Delhi?"
+    outcome: [out_of_scope]
+  - question: "Tell me about it"
+    outcome: [clarify, out_of_scope]
+  - question: "Which SUVs are available under ₹15 lakh?"
+    role: platform_admin
+    attributes: {}
+    outcome: [no_tools]

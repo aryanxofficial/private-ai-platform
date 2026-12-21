@@ -27,7 +27,8 @@ def test_visible_tools_by_role(
     service = http.get("/api/v1/tools", headers=auth(token_for, "service.d01")).json()
     assert {t["name"] for t in sales} == {
         "inventory.search_vehicles",
-        "inventory.stock_by_dealership",
+        "inventory.stock_summary",
+        "inventory.vehicle_availability",
     }
     assert admin == []  # separation of duties: no business data for platform admins
     assert service == []  # service advisors get service tools in M4, not inventory
@@ -36,7 +37,7 @@ def test_visible_tools_by_role(
 def test_suvs_under_15_lakh_match_sql_oracle(
     http: httpx.Client, token_for: Callable[..., dict[str, Any]], psql: Callable[..., Any]
 ) -> None:
-    """Example question 1, minus the LLM: the tool returns exactly what direct SQL returns."""
+    """Example question 1, minus the LLM: one row per variant, exactly the qualifying ones."""
     resp = http.post(
         "/api/v1/tools/inventory.search_vehicles/invoke",
         json={"body_type": "SUV", "max_price_inr": 1500000},
@@ -44,26 +45,47 @@ def test_suvs_under_15_lakh_match_sql_oracle(
     )
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body["row_count"] > 0
-    assert all(r[2] == "SUV" and r[6] <= 1_500_000 for r in body["rows"])
+    col = {c: i for i, c in enumerate(body["columns"])}
+    assert body["rows"]
+    assert all(
+        r[col["body_type"]] == "SUV" and r[col["ex_showroom_price_inr"]] <= 1_500_000
+        for r in body["rows"]
+    )
     oracle = psql(
         *BIZ,
-        "SELECT count(*) FROM inventory.v_available_stock WHERE body_type = 'SUV' "
-        "AND ex_showroom_price_inr <= 1500000",
+        "SELECT count(DISTINCT variant_id), sum(units_available) FROM inventory.v_available_stock "
+        "WHERE body_type = 'SUV' AND ex_showroom_price_inr <= 1500000",
+    ).stdout.strip()
+    variants, units = (int(x) for x in oracle.split("|"))
+    assert body["row_count"] == variants
+    assert sum(r[col["units_available"]] for r in body["rows"]) == units
+    assert body["labels"][col["ex_showroom_price_inr"]] == "Ex-showroom price"
+
+
+def test_how_many_suvs_is_a_count(
+    http: httpx.Client, token_for: Callable[..., dict[str, Any]], psql: Callable[..., Any]
+) -> None:
+    resp = http.post(
+        "/api/v1/tools/inventory.stock_summary/invoke",
+        json={"group_by": "body_type", "body_type": "SUV"},
+        headers=auth(token_for, "sales.d03"),
     )
-    expected = int(oracle.stdout.strip())
-    assert body["row_count"] == min(expected, 50)
-    assert body["truncated"] == (expected > 50)
+    assert resp.status_code == 200, resp.text
+    [[group, units, _variants]] = resp.json()["rows"]
+    expected = psql(
+        *BIZ, "SELECT sum(units_available) FROM inventory.v_available_stock WHERE body_type = 'SUV'"
+    ).stdout.strip()
+    assert (group, units) == ("SUV", int(expected))
 
 
 def test_stock_by_dealership(http: httpx.Client, token_for: Callable[..., dict[str, Any]]) -> None:
     resp = http.post(
-        "/api/v1/tools/inventory.stock_by_dealership/invoke",
-        json={},
+        "/api/v1/tools/inventory.stock_summary/invoke",
+        json={"group_by": "dealership"},
         headers=auth(token_for, "analyst"),
     )
     assert resp.status_code == 200
-    counts = [r[3] for r in resp.json()["rows"]]
+    counts = [r[1] for r in resp.json()["rows"]]
     assert len(counts) == 12
     assert counts == sorted(counts, reverse=True)
 

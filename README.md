@@ -29,6 +29,7 @@ Then open http://localhost:8080 and sign in as one of the dev users. Useful comm
 | `make test-e2e` | Browser login and data-tool check (Playwright) |
 | `make down` / `make reset` | Stop the stack / stop it and delete the database volume |
 | `make bench-up`, `make bench` | M0 benchmark; see the [runbook](docs/runbook/m0-benchmark.md) |
+| `make eval-routing` | ~2 min: planner routing eval against the real model (needs Ollama) |
 
 Dev user passwords are generated on each machine by `make bootstrap`: printed once, and stored in `var/keycloak/users.json` (gitignored). Passwords from another machine won't work. To show one:
 

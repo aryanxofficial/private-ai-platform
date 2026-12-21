@@ -5,14 +5,23 @@ tools:
     required_permission: orders:read
     connection: shop
     params:
-      status: {type: string, enum: [open, shipped]}
-      max_total: {type: integer, minimum: 0}
+      status: {type: string, enum: [open, shipped], label: Status}
+      max_total: {type: integer, minimum: 0, label: Total up to, format: inr, quantity: amount}
       note: {type: string, max_length: 40}
     sql: |
       SELECT id, status, total FROM sales.v_orders
       WHERE (:status IS NULL OR status = :status)
         AND (:max_total IS NULL OR total <= :max_total)
         AND (:note IS NULL OR note = :note)
+    columns:
+      id: {label: Order, format: integer}
+    presentation:
+      title: Orders
+      summary: "{row_count} orders match ({filters}); highest ID {max:id}."
+      empty: "No orders match ({filters})."
+      caveats:
+        - when: [refund]
+          text: Refunds are not held in this system.
   - name: orders.for_my_branch
     description: Orders of the caller's own branch.
     source: sql
@@ -26,4 +35,5 @@ tools:
     source: sql
     required_permission: reports:read
     connection: shop
+    answer_mode: llm
     sql: SELECT count(*) AS n FROM sales.v_orders

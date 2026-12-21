@@ -255,11 +255,22 @@ def main(argv: list[str] | None = None) -> int:
                 help="1 minute per workload: a smoke test, not a result",
             )
             p.add_argument("--out", type=Path, default=Path("var/bench"))
+    p = sub.add_parser("routing", help="planner routing eval against the real model")
+    p.add_argument("--cases", type=Path, default=Path("deployments/autosphere/eval/routing.yaml"))
+    p.add_argument("--deployment", type=Path, default=Path("deployments/autosphere"))
+    p.add_argument("--ollama-url", default="http://127.0.0.1:11434")
+    p.add_argument("--model", default="qwen3:4b")
+    p.add_argument("--num-ctx", type=int, default=4096)
+    p.add_argument("--think", type=lambda v: v.lower() == "true", default=False)
     p = sub.add_parser("report")
     p.add_argument("--run", type=Path, required=True)
     p.add_argument("--output", type=Path, help="also write the report here")
     args = parser.parse_args(argv)
 
+    if args.cmd == "routing":
+        from byon_bench import routing
+
+        return routing.main(args)
     if args.cmd == "report":
         text = report.render(args.run)
         (args.run / "report.md").write_text(text)

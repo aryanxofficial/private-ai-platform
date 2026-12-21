@@ -5,6 +5,9 @@
 **Target dev machine:** MacBook Air M5 (base), 16 GB unified memory, 512 GB SSD, fanless
 **Status:** Decisions D1–D16 approved 2026-12-18. All decisions are closed: O3 was resolved as D17 on 2026-12-21 after the targeted M0 run. Delivery constraint: **8 weeks maximum**, at 10–20 h/week of your time, with overnight Claude sessions (§9.1). M0 started 2026-12-18 on explicit go-ahead. Nothing is built or measured yet, so every performance number below is an estimate until Milestone 0 measures it.
 
+**Changes in v1.2**
+- **D18** after the first manual tests with qwen3:4b (wrong tool for "how many", narration in answers, rows above the budget in the summary): answers for database tools are composed deterministically from the rows; amounts are parsed by code and the plan is checked against them; tools were redesigned as one per question shape; planner examples come from the deployment package. See ADR 0018.
+
 **Changes in v1.1**
 - O3 closed as **D17**: qwen3:4b at a 4K context, nomic-embed-text. Evidence: the full and targeted M0 runs (`docs/benchmarks/`). The swap criterion failed because of desktop load (a browser at 5.8 GB), so it becomes an environment requirement for demos, re-checked at M6.
 
@@ -1018,6 +1021,7 @@ Every milestone produces a **demoable, tested increment**. Effort is **your** ho
 | D15 | **Redacted audit metadata kept indefinitely** in the MVP; retention policy becomes a deployment setting later | ✅ Approved (was O5) |
 | D16 | **HTTP on 127.0.0.1 for M0–M4; local HTTPS (Caddy internal CA) in M5** | ✅ Approved (was O6) |
 | D17 | **qwen3:4b** (thinking off) at **num_ctx 4096**, ~2,000-token RAG budget, **nomic-embed-text**; qwen3:8b as quality fallback. Demo environment: one browser, OrbStack VM capped at 4 GB | ✅ Accepted 2026-12-21 (was O3; evidence in `docs/benchmarks/m0-analysis.md`) |
+| D18 | **The LLM plans; the platform presents.** Database answers (text, table, filters, labels, caveats) are composed from the rows via each tool's YAML `presentation`, not written by the model. Amounts in questions are parsed by code and checked against the plan (one corrective retry, else no query). Model prose only for `answer_mode: llm` tools, cleaned of narration | ✅ Accepted 2026-12-21 (from qwen3:4b manual testing) |
 
 | ID | Requirement added at review | Where it is designed |
 |----|-----------------------------|----------------------|

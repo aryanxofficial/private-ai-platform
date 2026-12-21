@@ -60,19 +60,25 @@ def test_suv_question_end_to_end(
     assert table["tool"] == "inventory.search_vehicles"
     col = {c: i for i, c in enumerate(table["columns"])}
     assert table["rows"]
+    # Only qualifying rows, whatever the model does (issue: rows above the budget).
     assert all(
         r[col["body_type"]] == "SUV" and r[col["ex_showroom_price_inr"]] <= 1_500_000
         for r in table["rows"]
     )
-    expected = int(
+    variants = int(
         psql(
             *BIZ,
-            "SELECT count(*) FROM inventory.v_available_stock "
+            "SELECT count(DISTINCT variant_id) FROM inventory.v_available_stock "
             "WHERE body_type = 'SUV' AND ex_showroom_price_inr <= 1500000",
         ).stdout.strip()
     )
-    assert len(table["rows"]) == min(expected, 50)
-    assert "".join(e["text"] for e in events if e["type"] == "token").strip()
+    assert len(table["rows"]) == variants
+    assert {"label": "Ex-showroom price up to", "value": "₹15,00,000"} in table["filters"]
+    # The answer text is composed from the rows (D18): no narration, states ex-showroom.
+    answer = "".join(e["text"] for e in events if e["type"] == "token")
+    assert answer.startswith(f"{variants} variants match")
+    assert "Ex-showroom" in answer
+    assert "let me" not in answer.lower()
 
     request_id = events[0]["request_id"]
     audit = psql(

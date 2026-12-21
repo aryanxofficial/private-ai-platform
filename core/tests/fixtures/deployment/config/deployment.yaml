@@ -7,3 +7,13 @@ connections:
     user: shop_ro
     password_secret: shop_ro_password
     allowed_relations: [sales.v_orders]
+assistant:
+  quantities:
+    - name: amount
+      pattern: "(\\d+(?:\\.\\d+)?)\\s*(k|thousand)\\b"
+      units: {k: 1000, thousand: 1000}
+  examples:
+    - question: "Open orders up to 2k?"
+      steps: [{tool: orders.search, args: {status: open, max_total: 2000}}]
+    - question: "Summary please"
+      steps: [{tool: reports.summary, args: {}}]
