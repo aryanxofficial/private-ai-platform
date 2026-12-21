@@ -33,8 +33,13 @@ def test_visible_tools_by_role(
     }
     assert {t["name"] for t in sales} == inventory | crm | {"knowledge.search"}
     assert admin == []  # separation of duties: no business data for platform admins
-    # Service advisors: customers and documents (service tools arrive in M4), no inventory.
-    assert {t["name"] for t in service} == crm | {"knowledge.search"}
+    # Service advisors: customers, service (via MCP) and documents, no inventory.
+    service_tools = {
+        "service.get_history",
+        "service.list_open_appointments",
+        "service.backlog_by_dealership",
+    }
+    assert {t["name"] for t in service} == crm | service_tools | {"knowledge.search"}
 
 
 def test_suvs_under_15_lakh_match_sql_oracle(
