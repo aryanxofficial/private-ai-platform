@@ -10,7 +10,7 @@ trigger more planning, so injected text in data has nowhere to escalate to.
 from __future__ import annotations
 
 import time
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -20,6 +20,7 @@ from byon.audit.events import AuditEvent
 from byon.config.deployment import AssistantSpec, ToolSpec
 from byon.llm.provider import GenerationOptions, LLMProvider, LLMUnavailableError, Message
 from byon.llm.sanitize import sanitize_stream
+from byon.orchestrator.mentions import apply_mentions, apply_reroutes
 from byon.orchestrator.plan import Plan, plan_schema
 from byon.orchestrator.prompts import (
     answer_messages,
@@ -130,6 +131,9 @@ class Orchestrator:
         messages: list[Message],
         schema: dict[str, Any],
         quantities: list[Quantity],
+        question: str = "",
+        visible: Collection[str] = (),
+        follow_up: bool = False,
     ) -> _PlanResult:
         """At most two planning calls. The second only happens when the first doesn't
         parse, or doesn't use an amount the question states (checked in code)."""
@@ -142,7 +146,18 @@ class Orchestrator:
             except ValidationError:
                 await self._audit_event(run, "plan.invalid", reason=f"attempt_{attempt}")
                 continue
+            # Question shape and named values are checked by code where configured.
+            if plan.outcome == "tools" and (
+                moved := apply_reroutes(question, plan, self._tools.registry, visible)
+            ):
+                await self._audit_event(
+                    run, "plan.corrected", reason="question_shape", details={"steps": moved}
+                )
             steps = self._resolved_steps(plan) if plan.outcome == "tools" else []
+            if fixed := apply_mentions(question, steps, follow_up):
+                await self._audit_event(
+                    run, "plan.corrected", reason="named_value", details={"params": fixed}
+                )
             # Amounts with an unambiguous direction are placed by code, not the model.
             if corrected := apply_bounded(quantities, steps):
                 await self._audit_event(
@@ -205,7 +220,15 @@ class Orchestrator:
             yield {"type": "done"}
             return
         try:
-            result = await self._plan(run, messages, plan_schema(visible), quantities)
+            result = await self._plan(
+                run,
+                messages,
+                plan_schema(visible),
+                quantities,
+                question,
+                {t.name for t in visible},
+                follow_up=bool(turns),
+            )
         except LLMUnavailableError as exc:
             await self._audit_event(run, "llm.unavailable", reason=str(exc))
             yield {"type": "error", "message": UNAVAILABLE}

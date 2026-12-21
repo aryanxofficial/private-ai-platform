@@ -6,19 +6,37 @@
 # need no row scope. CRM tools arrive with row scopes in M3.
 # Answers are composed from the rows by the platform (D18); prices are ex-showroom.
 
+# match_question: fill -> if the model leaves a filter empty and the question names
+# exactly one of its values, the platform sets it (D18; audited as plan.corrected).
 x-filters: &filters
-  body_type: {type: string, enum: [Hatchback, Sedan, SUV, MUV, Pickup], label: Body type}
-  fuel_type: {type: string, enum: [Petrol, Diesel, EV, Hybrid, CNG], label: Fuel}
+  body_type: &body_type
+    {type: string, enum: [Hatchback, Sedan, SUV, MUV, Pickup], label: Body type, match_question: fill}
+  fuel_type: &fuel_type
+    type: string
+    enum: [Petrol, Diesel, EV, Hybrid, CNG]
+    label: Fuel
+    match_question: fill
+    aliases: {EV: [electric]}
   # A closed list, so constrained output can only produce a real model name.
-  model_name:
+  model_name: &model_name
     type: string
     enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
     label: Model
-  min_price_inr:
+    match_question: fill
+  min_price_inr: &min_price
     {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price from, format: inr, quantity: amount_inr, bound: min}
-  max_price_inr:
+  max_price_inr: &max_price
     {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price up to, format: inr, quantity: amount_inr, bound: max}
-  city: {type: string, max_length: 60, pattern: "^[A-Za-z .-]+$", label: City}
+  # Free text (an unknown city must give an empty answer, not an unfiltered one); the
+  # vocabulary only lets the platform notice a dropped city filter.
+  city: &city
+    type: string
+    max_length: 60
+    pattern: "^[A-Za-z .-]+$"
+    label: City
+    match_question: fill
+    vocabulary: [Mumbai, Pune, Bengaluru, Chennai, Hyderabad, Delhi, Gurugram, Jaipur, Kolkata, Bhubaneswar, Ahmedabad, Kochi]
+    aliases: {Bengaluru: [Bangalore], Gurugram: [Gurgaon]}
 
 x-on-road: &on_road
   when: [on-road, on road, onroad, road price, drive-away, drive away]
@@ -31,6 +49,8 @@ tools:
     description: >-
       List vehicle variants currently in stock that match the filters: one row per variant
       with its ex-showroom price and units in stock. Use for "which", "what" or "show me".
+    # "How many ..." planned here moves to the counting tool, if no filter is lost.
+    reroute: {when: ["how many", "number of", "count"], to: inventory.stock_summary}
     source: sql
     required_permission: inventory:read
     connection: autosphere_biz
@@ -80,17 +100,12 @@ tools:
     params:
       group_by:
         {type: string, enum: [body_type, fuel_type, model, dealership, city], label: Grouped by}
-      body_type: {type: string, enum: [Hatchback, Sedan, SUV, MUV, Pickup], label: Body type}
-      fuel_type: {type: string, enum: [Petrol, Diesel, EV, Hybrid, CNG], label: Fuel}
-      model_name:
-        type: string
-        enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
-        label: Model
-      min_price_inr:
-        {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price from, format: inr, quantity: amount_inr, bound: min}
-      max_price_inr:
-        {type: integer, minimum: 0, maximum: 100000000, label: Ex-showroom price up to, format: inr, quantity: amount_inr, bound: max}
-      city: {type: string, max_length: 60, pattern: "^[A-Za-z .-]+$", label: City}
+      body_type: *body_type
+      fuel_type: *fuel_type
+      model_name: *model_name
+      min_price_inr: *min_price
+      max_price_inr: *max_price
+      city: *city
     sql: |
       SELECT CASE CAST(:group_by AS text)
                WHEN 'body_type' THEN body_type

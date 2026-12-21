@@ -81,16 +81,22 @@ tools:
     description: >-
       List sales leads, newest first, filtered by stage, the model the customer is
       interested in, or the lead source. Use for "which leads" or "show leads".
+    reroute: {when: ["how many", "number of", "count"], to: crm.lead_pipeline}
     source: sql
     required_permission: crm:read
     connection: autosphere_biz
     params:
-      stage: {type: string, enum: [new, contacted, test_drive, negotiation, won, lost], label: Stage}
-      interested_model:
+      # exact: set from the question when the model drops it, and removed when the
+      # model adds a value the question doesn't name (single questions only).
+      stage: &stage
+        {type: string, enum: [new, contacted, test_drive, negotiation, won, lost], label: Stage, match_question: exact}
+      interested_model: &interested_model
         type: string
         enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
         label: Model of interest
-      source: {type: string, enum: [walk_in, website, referral, phone, event], label: Source}
+        match_question: fill
+      source: &source
+        {type: string, enum: [walk_in, website, referral, phone, event], label: Source, match_question: exact}
     row_scope: {attribute: dealership_id}
     column_policies: *pii
     sql: |
@@ -127,12 +133,9 @@ tools:
     connection: autosphere_biz
     params:
       group_by: {type: string, enum: [stage, model, source, dealership], label: Grouped by}
-      stage: {type: string, enum: [new, contacted, test_drive, negotiation, won, lost], label: Stage}
-      interested_model:
-        type: string
-        enum: [Orbit, Pulse, Lumen, Halo, Ridge, Summit, Cascade, Nimbus EV, Caravel, Forge]
-        label: Model of interest
-      source: {type: string, enum: [walk_in, website, referral, phone, event], label: Source}
+      stage: *stage
+      interested_model: *interested_model
+      source: *source
     row_scope: {attribute: dealership_id}
     sql: |
       SELECT CASE CAST(:group_by AS text)

@@ -89,6 +89,34 @@ class ParamSpec(_Strict):
     # Which side of a range this parameter is; lets the platform place a stated amount
     # ("under 1 million" -> the max param) without relying on the model.
     bound: Literal["min", "max"] | None = None
+    # Values named in the question, matched by code (D18): "fill" sets this parameter
+    # when the model left it empty and the question names exactly one of its values;
+    # "exact" also clears a value the model set that the question doesn't name (single
+    # questions only, not follow-ups). Values come from ``enum`` or ``vocabulary``;
+    # ``aliases`` adds other phrasings ("electric" -> "EV"). Underscores match spaces.
+    match_question: Literal["off", "fill", "exact"] = "off"
+    vocabulary: list[Annotated[str, Field(min_length=2, max_length=60)]] | None = Field(
+        default=None, max_length=200
+    )
+    aliases: dict[str, list[Annotated[str, Field(min_length=2, max_length=40)]]] = Field(
+        default_factory=dict
+    )
+
+    @model_validator(mode="after")
+    def _matching_consistent(self) -> ParamSpec:
+        values = self.match_values()
+        if self.match_question != "off" and not values:
+            raise ValueError("match_question needs an enum or a vocabulary")
+        if self.vocabulary is not None and self.enum is not None:
+            raise ValueError("use either enum or vocabulary, not both")
+        if unknown := set(self.aliases) - set(values):
+            raise ValueError(f"aliases for unknown values {sorted(unknown)}")
+        return self
+
+    def match_values(self) -> list[str]:
+        if self.enum is not None:
+            return [v for v in self.enum if isinstance(v, str)]
+        return list(self.vocabulary or [])
 
 
 ValueFormat = Literal["text", "integer", "inr", "date"]
@@ -180,6 +208,15 @@ class CollectionSpec(_Strict):
     classification: Literal["internal", "restricted"] = "internal"
 
 
+class Reroute(_Strict):
+    """Send the plan to a sibling tool when the question has that tool's shape, e.g. a
+    "how many" question planned on a list tool goes to the counting tool. Applied only
+    if the target is visible to the caller and accepts every argument the plan set."""
+
+    when: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(min_length=1)
+    to: str = Field(pattern=TOOL_NAME_RE)
+
+
 class ToolSpec(_Strict):
     name: str = Field(pattern=TOOL_NAME_RE)
     description: str = Field(min_length=10, max_length=300)
@@ -192,6 +229,7 @@ class ToolSpec(_Strict):
     server: str = ""
     remote_tool: str = ""
     precondition: Precondition | None = None
+    reroute: Reroute | None = None
     # knowledge tools: the collections it searches (filtered to the caller's permissions).
     collections: list[str] = Field(default_factory=list)
     top_k: int = Field(default=5, ge=1, le=10)
@@ -350,6 +388,12 @@ class DeploymentConfig(_Strict):
                 if tool.remote_tool not in server.tools:
                     raise ValueError(
                         f"tool {tool.name}: {tool.remote_tool!r} is not approved on {tool.server}"
+                    )
+            if tool.reroute:
+                target = self.tools.get(tool.reroute.to)
+                if target is None or target.name == tool.name or target.reroute:
+                    raise ValueError(
+                        f"tool {tool.name}: reroute must name another tool without a reroute"
                     )
             if tool.precondition:
                 pre = self.tools.get(tool.precondition.tool)

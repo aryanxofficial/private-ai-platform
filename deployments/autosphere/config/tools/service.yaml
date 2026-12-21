@@ -53,6 +53,9 @@ tools:
         type: string
         enum: [pending, scheduled, in_progress, awaiting_parts]
         label: Status
+        # "open appointments" names no status: a status the question doesn't name is removed.
+        match_question: exact
+        aliases: {awaiting_parts: [waiting for parts, waiting on parts], in_progress: [being worked on]}
     row_scope: {attribute: dealership_id}
     max_rows: 50
     columns:

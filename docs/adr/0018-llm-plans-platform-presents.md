@@ -37,3 +37,20 @@ Database answers can't contain numbers that aren't in the rows, can't drift from
 table, and read the same every time. Wording is less flexible: it is whatever the
 deployment's templates say. The routing eval (`make eval-routing`) measures planner
 accuracy on real questions, including the reported failures, and runs in minutes.
+
+## Addendum (2026-12-21, M4 eval): named values and question shape
+The M4 routing eval on the Mac showed the remaining errors are of three kinds, and that
+small prompt changes flip borderline cases between runs: a dropped filter the question
+states ("in Bengaluru"), an added filter it doesn't ("all open appointments" →
+status=pending), and a list tool chosen for a "how many" question. Each is now checked
+by code where the deployment opts in, and every correction is audited as
+`plan.corrected`:
+- `match_question: fill` on a parameter: if the plan leaves it empty and the question
+  names exactly one of its declared values (enum or `vocabulary`, plus `aliases`), the
+  platform sets it. `exact` also removes a value the question doesn't name (single
+  questions only; follow-ups may refer to earlier turns).
+- `reroute` on a tool: a plan on a list tool for a question with a counting phrase moves
+  to the named sibling tool, only if it is visible and accepts every argument set.
+Values are never invented: only declared values named in the question are used. Risk:
+`exact` can remove a value the model inferred from a synonym that is not listed as an
+alias; the applied filters are shown with every table, so this is visible to the user.
