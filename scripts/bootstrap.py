@@ -18,7 +18,7 @@ import secrets
 import sys
 from pathlib import Path
 
-from autosphere.data.generate import DEFAULT_SEED, generate, write_dataset
+from autosphere.data.generate import DEFAULT_SEED, TABLES, generate, write_dataset
 
 ROOT = Path(__file__).resolve().parents[1]
 VAR = ROOT / "var"
@@ -80,9 +80,24 @@ def render_realm() -> tuple[dict[str, str], bool]:
     return users, created
 
 
+def _seed_is_current() -> bool:
+    """The kept seed must cover every table the generator now writes (e.g. a table added
+    in a later milestone); otherwise regenerate rather than fail inside initdb."""
+    path = SEED_DIR / "manifest.json"
+    if not path.exists():
+        return False
+    try:
+        tables = json.loads(path.read_text()).get("tables", {})
+    except ValueError:
+        return False
+    return set(TABLES) <= set(tables) and all(
+        (SEED_DIR / (t.replace(".", "_") + ".csv")).exists() for t in TABLES
+    )
+
+
 def make_seed(force: bool) -> dict[str, object] | None:
     manifest = None
-    if force or not (SEED_DIR / "manifest.json").exists():
+    if force or not _seed_is_current():
         manifest = write_dataset(generate(DEFAULT_SEED), SEED_DIR, DEFAULT_SEED)
     # Synthetic data, read by the postgres user inside the container.
     SEED_DIR.chmod(0o755)
