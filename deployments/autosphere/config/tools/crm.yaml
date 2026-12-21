@@ -120,7 +120,8 @@ tools:
   - name: crm.lead_pipeline
     description: >-
       Count sales leads, optionally grouped by stage, model of interest, source or
-      dealership. Use for "how many leads" or "leads by ...".
+      dealership. Use for any "how many ... leads" question (also with a stage or model
+      filter) and for "leads by ...".
     source: sql
     required_permission: crm:read
     connection: autosphere_biz

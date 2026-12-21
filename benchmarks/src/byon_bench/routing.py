@@ -47,6 +47,18 @@ class _RecordingExecutor:
         return QueryResult(columns or ["value"], [], False, 0.0)
 
 
+class _PlanOnlyToolService(ToolService):
+    """Scores the model's plan, not platform rules: a tool's precondition (another tool
+    run by the platform, as the caller, before it) would otherwise be recorded as if the
+    model had chosen it, and its empty recorder result would skip the planned tool.
+    Preconditions are covered by the unit and integration tests."""
+
+    async def _precondition_met(
+        self, tool: ToolSpec, args: dict[str, Any], ctx: ToolContext
+    ) -> bool:
+        return True
+
+
 class _NullAudit:
     async def record(self, *events: Any) -> None:
         pass
@@ -122,7 +134,7 @@ async def run_cases(
                 "eval", "eval", "eval", frozenset({role}), MappingProxyType(dict(attrs))
             )
             executor = _RecordingExecutor()
-            tools = ToolService(registry, executor, _NullAudit(), deployment.roles)
+            tools = _PlanOnlyToolService(registry, executor, _NullAudit(), deployment.roles)
             orch = Orchestrator(
                 llm, tools, _NullAudit(), deployment.assistant, ChatLimits(num_ctx=num_ctx)
             )

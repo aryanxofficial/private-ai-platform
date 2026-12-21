@@ -21,7 +21,12 @@ class _Planner(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         question = body["messages"][-1]["content"]
-        if "C1024" in question:
+        if "service history" in question:
+            plan = {
+                "outcome": "tools",
+                "steps": [{"tool": "service.get_history", "args": {"customer_id": "C1024"}}],
+            }
+        elif "C1024" in question:
             plan = {
                 "outcome": "tools",
                 "steps": [{"tool": "crm.get_customer", "args": {"customer_id": "C1024"}}],
@@ -66,6 +71,9 @@ def test_routing_eval_scores_real_pipeline(tmp_path: Path) -> None:
         "  - question: What is our return policy?\n"
         "    expect: [{tool: knowledge.search}]\n"
         "    allow_args: [query]\n"
+        "  - question: Show the service history for C1024\n"
+        "    role: service_advisor\n"
+        "    expect: [{tool: service.get_history, args: {customer_id: C1024}}]\n"
         "  - question: Anything\n"
         "    role: platform_admin\n"
         "    attributes: {}\n"
@@ -87,9 +95,11 @@ def test_routing_eval_scores_real_pipeline(tmp_path: Path) -> None:
         )
     finally:
         server.shutdown()
-    assert [r.ok for r in results] == [True, False, True, True, True]
+    assert [r.ok for r in results] == [True, False, True, True, True, True]
     assert "wrong tool" in results[1].reason
-    assert results[4].outcome == "no_tools"
+    # The precondition (crm.get_customer) is the platform's call, not the model's.
+    assert results[4].calls == [("service.get_history", {"customer_id": "C1024"})]
+    assert results[5].outcome == "no_tools"
     # Row scope is bound by the platform and recorded, but not scored as a model choice.
     assert results[2].bound == [{"scope_all": False, "scope_value": "D03"}]
 
