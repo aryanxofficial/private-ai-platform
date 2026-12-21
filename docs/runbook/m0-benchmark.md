@@ -62,7 +62,7 @@ Every line should say `ok`. Fix any `FAIL` line before going on.
 
 ## 4. Recreate your normal working load
 
-Open what you normally have open while developing: the browser with about 10 tabs (including http://localhost:8080) and your IDE on this repository. Edit `load_profile` in `benchmarks/profile.m0.yaml` if your setup differs. Plug in the charger.
+Open what you normally have open while developing: the browser with about 10 tabs (including https://localhost:8443) and your IDE on this repository. Edit `load_profile` in `benchmarks/profile.m0.yaml` if your setup differs. Plug in the charger.
 
 ## 5. Smoke test (about 6 minutes)
 

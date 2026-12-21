@@ -1,7 +1,11 @@
 # BYON gateway: the single ingress and the single controlled egress (architecture §6.9).
 {
 	admin off
-	auto_https off
+	# Certificates only for the explicit https site below, from Caddy's own local CA
+	# (D16). Our own :8080 site does the HTTP -> HTTPS redirect.
+	auto_https disable_redirects
+	# The CA root is exported with `make trust-ca`; Caddy must not try to install it.
+	skip_install_trust
 	# Everything not handled by a site's access log (notably proxy error logs, which
 	# carry the full request) goes through the same redaction as the access logs.
 	log default {
@@ -38,8 +42,9 @@
 	}
 }
 
-# --- Ingress: browser -> platform (published on 127.0.0.1:8080 only) ---------------
-:8080 {
+# --- Ingress: browser -> platform, HTTPS only (published on 127.0.0.1:8443) --------
+https://localhost:8443 {
+	tls internal
 	import redacted_log
 	request_body {
 		max_size 5MB
@@ -49,6 +54,7 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		X-Frame-Options DENY
+		# No HSTS: on localhost it would pin every local dev port to HTTPS in the browser.
 	}
 
 	handle_path /api/* {
@@ -71,6 +77,12 @@
 		try_files {path} /index.html
 		file_server
 	}
+}
+
+# --- Plain HTTP (127.0.0.1:8080): redirects only, serves nothing -----------------------
+http://:8080 {
+	import redacted_log
+	redir https://localhost:8443{uri} permanent
 }
 
 # --- Egress: platform -> host Ollama (not published; reachable on the core network) --

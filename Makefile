@@ -1,7 +1,7 @@
 # BYON developer commands. Run from the repository root.
 COMPOSE ?= docker compose -f infra/compose/compose.yaml $(COMPOSE_EXTRA)
 
-.PHONY: help sync bootstrap up down reset ps logs ingest mcp-pins audit-verify lint test test-integration test-e2e web-check check
+.PHONY: help sync bootstrap up down reset ps logs ingest mcp-pins audit-verify trust-ca lint test test-integration test-e2e web-check check
 
 help:
 	@echo "sync | bootstrap | up | down | reset | ps | logs | lint | test | test-integration | check"
@@ -20,6 +20,13 @@ down:              ## stop the stack (keeps the database volume)
 
 reset:             ## stop the stack and DELETE the database volume (re-seeds on next up)
 	$(COMPOSE) down -v
+
+trust-ca:  ## export the gateway's local CA root to var/caddy-root.crt and trust it (macOS login keychain)
+	$(COMPOSE) cp gateway:/data/caddy/pki/authorities/local/root.crt var/caddy-root.crt
+	@if [ "$$(uname)" = "Darwin" ]; then \
+	  security add-trusted-cert -r trustRoot -k "$$HOME/Library/Keychains/login.keychain-db" var/caddy-root.crt && \
+	  echo "Trusted. Restart the browser, then open https://localhost:8443"; \
+	else echo "Exported var/caddy-root.crt; add it to your browser or OS trust store."; fi
 
 audit-verify:  ## recompute the audit hash chain and check it against the signed checkpoints
 	$(COMPOSE) exec -T api python -m byon.audit.verify

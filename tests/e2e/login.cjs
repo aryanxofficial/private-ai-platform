@@ -5,7 +5,10 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 
-const BASE = process.env.BYON_BASE_URL ?? "http://localhost:8080";
+// The gateway's certificate comes from its private local CA (D16), which this throwaway
+// browser profile doesn't trust; the integration tests check the certificate itself.
+const CTX = { ignoreHTTPSErrors: true };
+const BASE = process.env.BYON_BASE_URL ?? "https://localhost:8443";
 const users = JSON.parse(readFileSync(path.join(__dirname, "../../var/keycloak/users.json"), "utf8"));
 
 async function signIn(page, username) {
@@ -29,7 +32,7 @@ function check(condition, message) {
     process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
   );
   try {
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(CTX);
     const page = await ctx.newPage();
     const violations = [];
     page.on("console", (msg) => msg.text().includes("Content Security Policy") && violations.push(msg.text()));
@@ -51,7 +54,7 @@ function check(condition, message) {
     check(violations.length === 0, "no CSP violations");
 
     await ctx.clearCookies();
-    const adminCtx = await browser.newContext();
+    const adminCtx = await browser.newContext(CTX);
     const adminPage = await adminCtx.newPage();
     await signIn(adminPage, "admin");
     check(

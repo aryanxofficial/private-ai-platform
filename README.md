@@ -24,7 +24,7 @@ Then load the documents (needs Ollama with `nomic-embed-text` on the host):
 make ingest
 ```
 
-Open http://localhost:8080 and sign in as one of the dev users. Useful commands:
+The first time, run `make trust-ca` so the browser trusts the gateway's local certificate authority (it asks for your macOS password). Then open https://localhost:8443 and sign in as one of the dev users; http://localhost:8080 only redirects there. Useful commands:
 
 | Command | What it does |
 |---------|--------------|

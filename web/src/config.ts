@@ -2,7 +2,8 @@
 const origin = window.location.origin;
 
 export const config = {
-  authority: `${window.location.protocol}//localhost:8080/auth/realms/byon-dev`,
+  // The issuer Keycloak puts in tokens (D16: HTTPS on the gateway).
+  authority: "https://localhost:8443/auth/realms/byon-dev",
   clientId: "byon-web",
   redirectUri: `${origin}/callback`,
   postLogoutRedirectUri: `${origin}/`,

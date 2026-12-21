@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import ssl
 import subprocess
 import time
 from collections.abc import Callable
@@ -15,7 +16,9 @@ import httpx
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE_URL = os.environ.get("BYON_BASE_URL", "http://localhost:8080")
+BASE_URL = os.environ.get("BYON_BASE_URL", "https://localhost:8443")
+HTTP_URL = "http://localhost:8080"  # redirects only
+CA_FILE = ROOT / "var" / "caddy-root.crt"
 REALM = f"{BASE_URL}/auth/realms/byon-dev"
 COMPOSE = shlex.split(
     os.environ.get("BYON_COMPOSE", "docker compose -f infra/compose/compose.yaml")
@@ -48,9 +51,20 @@ def _normal_stack_only() -> None:
         )
 
 
+def gateway_ca() -> ssl.SSLContext:
+    """Trust only the gateway's local CA (D16), exported the same way as `make trust-ca`."""
+    subprocess.run(  # noqa: S603 - fixed argv
+        [*COMPOSE, "cp", "gateway:/data/caddy/pki/authorities/local/root.crt", str(CA_FILE)],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
+    return ssl.create_default_context(cafile=str(CA_FILE))
+
+
 @pytest.fixture(scope="session")
 def http() -> httpx.Client:
-    client = httpx.Client(base_url=BASE_URL, timeout=15, trust_env=False)
+    client = httpx.Client(base_url=BASE_URL, timeout=15, trust_env=False, verify=gateway_ca())
     # `compose up --wait` returns when containers are healthy; give the gateway's
     # routes and Keycloak's realm a moment to answer before the first test.
     deadline = time.monotonic() + 60

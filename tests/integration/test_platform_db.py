@@ -54,10 +54,12 @@ def test_even_the_owner_hits_the_append_only_trigger(psql: Callable[..., Any]) -
         "UPDATE audit_event SET reason = 'x'",
         "DELETE FROM audit_event",
         "TRUNCATE audit_event",
+        "TRUNCATE audit_event, audit_payload",
     ):
         out = psql(*MIGRATOR, sql)
         assert out.returncode != 0, sql
-        assert "append-only" in out.stderr
+        # A plain TRUNCATE is now stopped even earlier, by audit_payload's foreign key.
+        assert "append-only" in out.stderr or "foreign key" in out.stderr, out.stderr
 
 
 def test_session_start_audited_and_user_minimised(

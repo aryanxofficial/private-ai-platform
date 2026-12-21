@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     # Identity provider. The issuer is the *public* URL that appears in tokens; the
     # API reaches the IdP on the internal network, so key and discovery URLs are
     # configured separately instead of trusting discovery (architecture §6.2).
-    oidc_issuer: str = "http://localhost:8080/auth/realms/byon-dev"
+    oidc_issuer: str = "https://localhost:8443/auth/realms/byon-dev"
     oidc_internal_base_url: str = "http://keycloak:8080/auth/realms/byon-dev"
     oidc_jwks_url: str = "http://keycloak:8080/auth/realms/byon-dev/protocol/openid-connect/certs"
     oidc_audience: str = "byon-api"

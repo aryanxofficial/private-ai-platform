@@ -15,7 +15,7 @@ import httpx
 import pytest
 
 from autosphere.data.generate import CANARIES
-from tests.integration.conftest import COMPOSE, ROOT, compose_exec
+from tests.integration.conftest import COMPOSE, HTTP_URL, ROOT, compose_exec
 
 pytestmark = pytest.mark.integration
 
@@ -65,7 +65,7 @@ def test_tokens_carry_issuer_audience_groups_and_scope(
     result = token_for(username)
     assert result["status"] == 200, result
     claims = _claims(result["access_token"])
-    assert claims["iss"] == "http://localhost:8080/auth/realms/byon-dev"
+    assert claims["iss"] == "https://localhost:8443/auth/realms/byon-dev"
     aud = claims["aud"] if isinstance(claims["aud"], list) else [claims["aud"]]
     assert "byon-api" in aud
     assert claims["azp"] == "byon-e2e"
@@ -170,7 +170,7 @@ def test_only_the_gateway_ingress_port_is_published() -> None:
         for p in row.get("Publishers") or []
         if p.get("PublishedPort")
     }
-    assert published == {("gateway", "127.0.0.1", 8080)}
+    assert published == {("gateway", "127.0.0.1", 8443), ("gateway", "127.0.0.1", 8080)}
 
 
 # --- database least privilege ------------------------------------------------------------
@@ -310,3 +310,27 @@ def test_spa_is_served_with_strict_csp(http: httpx.Client) -> None:
     assert root.headers["Cache-Control"] == "no-store"
     # Client-side routes such as the OIDC callback fall back to the SPA.
     assert '<div id="root">' in http.get("/callback").text
+
+
+# --- HTTPS only (D16) --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["/", "/api/healthz", "/auth/realms/byon-dev"])
+def test_plain_http_only_redirects_to_https(path: str) -> None:
+    resp = httpx.get(HTTP_URL + path, follow_redirects=False, timeout=10, trust_env=False)
+    assert resp.status_code == 308
+    assert resp.headers["location"] == f"https://localhost:8443{path}"
+    assert resp.content == b""  # nothing is served over HTTP
+
+
+def test_https_certificate_is_from_the_local_ca_only() -> None:
+    # Without the gateway's CA the certificate is not trusted (it is a private local CA).
+    with pytest.raises(httpx.ConnectError):
+        httpx.get("https://localhost:8443/api/healthz", timeout=10, trust_env=False)
+
+
+def test_login_metadata_is_https(http: httpx.Client) -> None:
+    meta = http.get("/auth/realms/byon-dev/.well-known/openid-configuration").json()
+    assert meta["issuer"] == "https://localhost:8443/auth/realms/byon-dev"
+    assert meta["authorization_endpoint"].startswith("https://localhost:8443/")
+    assert meta["token_endpoint"].startswith("https://localhost:8443/")
