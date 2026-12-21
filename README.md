@@ -30,7 +30,11 @@ Then open http://localhost:8080 and sign in as one of the dev users. Useful comm
 | `make down` / `make reset` | Stop the stack / stop it and delete the database volume |
 | `make bench-up`, `make bench` | M0 benchmark; see the [runbook](docs/runbook/m0-benchmark.md) |
 
-Dev user passwords are printed once by `make bootstrap` and stored in `var/keycloak/users.json` (gitignored).
+Dev user passwords are generated on each machine by `make bootstrap`: printed once, and stored in `var/keycloak/users.json` (gitignored). Passwords from another machine won't work. To show one:
+
+```bash
+python3 -c "import json; print(json.load(open('var/keycloak/users.json'))['sales.d03'])"
+```
 
 ## Repository layout
 
@@ -54,8 +58,8 @@ docs/                    architecture, ADRs, runbooks, benchmark reports
 
 | Milestone | Scope | Status |
 |-----------|-------|--------|
-| M0 | Foundations, CI, Compose stack, synthetic data, model benchmark | Full run done ([analysis](docs/benchmarks/m0-analysis.md)); targeted qwen3:4b/4K run pending |
-| M1 | Walking skeleton with real login (database question end to end) | In progress: all parts built; acceptance on the Mac with qwen3:4b pending |
+| M0 | Foundations, CI, Compose stack, synthetic data, model benchmark | Done: D17 accepted ([analysis](docs/benchmarks/m0-analysis.md)) |
+| M1 | Walking skeleton with real login (database question end to end) | Acceptance passed on the Mac with qwen3:4b; review gate pending |
 | M2 | Document RAG with citations and collection ACLs | Planned |
 | M3 | Fine-grained authorisation (row scopes, column masks) | Planned |
 | M4 | Service Management via REST + MCP, multi-step questions | Planned |

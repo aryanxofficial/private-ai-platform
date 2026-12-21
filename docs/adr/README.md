@@ -20,3 +20,4 @@ Approved 2026-12-18. See `docs/architecture/architecture.md` §10.2 for the deci
 | [0014](0014-english-only-mvp.md) | English-only MVP | D14 |
 | [0015](0015-redacted-audit-metadata-kept-indefinitely.md) | Redacted audit metadata kept indefinitely | D15 |
 | [0016](0016-http-on-loopback-until-m5-then-local-https.md) | HTTP on loopback until M5, then local HTTPS | D16 |
+| [0017](0017-qwen3-4b-at-4k-context.md) | qwen3:4b at a 4K context | D17 |

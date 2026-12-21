@@ -21,6 +21,32 @@ COMPOSE = shlex.split(
 )
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _normal_stack_only() -> None:
+    """The bench overlay deliberately publishes Postgres and gives it a routable network,
+    which these tests correctly flag as violations. Refuse to run against it."""
+    out = subprocess.run(
+        [
+            "docker",
+            "ps",
+            "-q",
+            "--filter",
+            "label=com.docker.compose.project=byon",
+            "--filter",
+            "label=com.docker.compose.service=ballast",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if out.stdout.strip():
+        pytest.exit(
+            "The benchmark stack is running. Integration tests need the normal stack: "
+            "run `make bench-down && make up`, then `make test-integration`.",
+            returncode=2,
+        )
+
+
 @pytest.fixture(scope="session")
 def http() -> httpx.Client:
     client = httpx.Client(base_url=BASE_URL, timeout=15, trust_env=False)

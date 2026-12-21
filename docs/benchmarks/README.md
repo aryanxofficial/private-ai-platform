@@ -7,4 +7,4 @@ records the machine, the runtime versions and the load profile, so results can b
 |--------|--------|
 | [`m0-report.md`](m0-report.md) | Full run, 2026-12-20. No model passed every criterion |
 | [`m0-analysis.md`](m0-analysis.md) | What the run did and didn't show; proposed D17 (qwen3:4b, 4K) |
-| `m0-targeted-report.md` | Pending: targeted qwen3:4b / 4K validation |
+| [`m0-targeted-report.md`](m0-targeted-report.md) | qwen3:4b at 4K, 2026-12-21. All model criteria pass; swap traced to desktop load. D17 accepted |

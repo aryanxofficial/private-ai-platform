@@ -59,3 +59,44 @@ environment rather than the stack. Testing them takes about 30 minutes
 Pass criteria are unchanged. If swap growth is still large during the baseline, the
 problem is the environment (browser, IDE, OrbStack limit), not the model choice. The
 report's largest-programs table will show which.
+
+## Targeted run result (2026-12-21)
+
+Source: [m0-targeted-report.md](m0-targeted-report.md). `qwen3:4b` at `num_ctx` 4096 with a
+2,000-token RAG budget, plus the harness fixes.
+
+| Question | Answer from the run |
+|---|---|
+| Does routing hold at 4K? | Yes: 100% valid plans, outcomes and tools, 89.5% arguments (89.7% at 8K). Plan p50 1.3 s |
+| Does a 2K RAG prompt meet the TTFT target? | Yes: 3.6 s p50, 4.2 s p95 (target ≤ 6 s). Prefill 565 tok/s, close to the 2.4K ÷ 505 ≈ 5 s estimate, a little better |
+| Is generation fast enough after a soak? | Yes: 24.2 tok/s in the last 5 minutes (target ≥ 12). It throttles more than in the full run (31 → 24), see below |
+| Does the mixed workload work now? | Yes: 0 errors; 16.0 s p50 end-to-end, most of it spent generating a ~300-token benchmark answer. The product's answers are capped at three sentences, so they are shorter |
+| Where does the swap come from? | **The desktop, not the stack.** See below |
+
+### Memory attribution
+
+- The platform's own footprint is about **4.5 GB**: the model runner at 3.3–3.4 GB (down
+  from 4.0 GB at 8K) and the containers at 1.1 GB. That is within the §8.1 budget.
+- **Google Chrome peaked at 5.8 GB**, more than the model. A second browser (Brave), a
+  dictation app, and Claude's desktop app added about 1.8 GB more.
+- 6.6 GB of swap was **already in use before the model loaded**, and didn't grow during
+  the baseline. It grew once the model and workloads added about 3.5 GB on top of that
+  desktop.
+- Memory pressure never went past `warn`. The extra throttling (31 → 24 tok/s) matches
+  paging competition. It is still twice the target.
+
+The 256 MB criterion therefore fails because of what else was open. Running the stack
+plus Chrome at 5.8 GB plus a second browser on 16 GB is the problem, not the model or
+the architecture.
+
+## Decision: D17 accepted
+
+`qwen3:4b` (thinking off), `num_ctx` 4096, ~2,000-token RAG budget, `nomic-embed-text`,
+with `qwen3:8b` as the quality fallback. Every model-related criterion passes. The
+memory criterion is reframed as an environment requirement rather than a model property:
+
+- **Demo and benchmark environment:** one browser with few tabs, no second browser, the
+  OrbStack VM capped at 4 GB. The M6 re-benchmark checks the swap criterion under that
+  environment and reports it. We don't claim "fits in 16 GB alongside a 6 GB browser".
+- Answer quality of the 4B model is not measured by this benchmark. M2 and M6 evals
+  check it, and the fallback exists for that reason.

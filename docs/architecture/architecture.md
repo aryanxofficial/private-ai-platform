@@ -3,7 +3,10 @@
 
 **Demo customer:** AutoSphere Motors (fictional, synthetic data only)
 **Target dev machine:** MacBook Air M5 (base), 16 GB unified memory, 512 GB SSD, fanless
-**Status:** Decisions D1–D16 approved 2026-12-18. The only open item is O3 (model choice, decided by M0 evidence); see §10.4. Delivery constraint: **8 weeks maximum**, at 10–20 h/week of your time, with overnight Claude sessions (§9.1). M0 started 2026-12-18 on explicit go-ahead. Nothing is built or measured yet, so every performance number below is an estimate until Milestone 0 measures it.
+**Status:** Decisions D1–D16 approved 2026-12-18. All decisions are closed: O3 was resolved as D17 on 2026-12-21 after the targeted M0 run. Delivery constraint: **8 weeks maximum**, at 10–20 h/week of your time, with overnight Claude sessions (§9.1). M0 started 2026-12-18 on explicit go-ahead. Nothing is built or measured yet, so every performance number below is an estimate until Milestone 0 measures it.
+
+**Changes in v1.1**
+- O3 closed as **D17**: qwen3:4b at a 4K context, nomic-embed-text. Evidence: the full and targeted M0 runs (`docs/benchmarks/`). The swap criterion failed because of desktop load (a browser at 5.8 GB), so it becomes an environment requirement for demos, re-checked at M6.
 
 **Changes in v1.0 (approved baseline)**
 - Go-ahead for M0 given 2026-12-18.
@@ -1014,6 +1017,7 @@ Every milestone produces a **demoable, tested increment**. Effort is **your** ho
 | D14 | **English-only** MVP corpus and eval set; Hindi/Hinglish a later track | ✅ Approved (was O4) |
 | D15 | **Redacted audit metadata kept indefinitely** in the MVP; retention policy becomes a deployment setting later | ✅ Approved (was O5) |
 | D16 | **HTTP on 127.0.0.1 for M0–M4; local HTTPS (Caddy internal CA) in M5** | ✅ Approved (was O6) |
+| D17 | **qwen3:4b** (thinking off) at **num_ctx 4096**, ~2,000-token RAG budget, **nomic-embed-text**; qwen3:8b as quality fallback. Demo environment: one browser, OrbStack VM capped at 4 GB | ✅ Accepted 2026-12-21 (was O3; evidence in `docs/benchmarks/m0-analysis.md`) |
 
 | ID | Requirement added at review | Where it is designed |
 |----|-----------------------------|----------------------|
@@ -1034,11 +1038,10 @@ The MVP is done when **all** of the following are true and shown by automated te
 8. Known limitations are documented honestly (single node, no HA, local-only, read-only, small-model quality ceiling). We do **not** call it production-ready.
 
 ### 10.4 Remaining open decisions
-O1, O2, O4, O5 and O6 are resolved as D12–D16. O7 is answered: 10–20 h/week (§9.1).
+O1, O2, O4, O5 and O6 are resolved as D12–D16, and O3 as D17. O7 is answered: 10–20 h/week (§9.1). No decisions are open.
 
 | ID | Open question | Why it matters | My recommendation | Needed by |
 |----|---------------|----------------|-------------------|-----------|
-| O3 | Chat and embedding model | Determines M1 quality and latency | **Proposed D17** after the full M0 run: `qwen3:4b` (thinking off) at `num_ctx` 4096 with a ~2,000-token RAG budget, `nomic-embed-text` for embeddings, `qwen3:8b` as quality fallback. Confirmed or rejected by the targeted run (see `docs/benchmarks/m0-analysis.md`) | Targeted run |
 
 ### 10.5 What I'd say in an interview (the 30-second version)
 "BYON is a modular monolith that sits inside the customer's network. The LLM only proposes a plan over a registry of approved, typed tools. A policy engine outside the model authorises every step using the user's identity, injects row scopes, and masks columns. Data the user can't see never reaches the model. Documents, SQL, REST and MCP all go through the same gate and the same audit trail. Isolation is shown by internal-only networks with a single egress route to the local model, and verified by egress and canary tests. Customer-specific behaviour lives in a deployment package, so onboarding a new customer is mostly configuration."

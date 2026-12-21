@@ -94,6 +94,13 @@ Commit only `docs/benchmarks/m0-report.md`. Raw data stays in `var/bench/` (giti
 make bench-down
 ```
 
+Integration tests refuse to run while the bench stack is up, because it deliberately
+publishes Postgres. Afterwards, bring back the normal stack:
+
+```bash
+make up
+```
+
 Stop `ollama serve` with Ctrl-C.
 
 ## Troubleshooting
