@@ -14,7 +14,14 @@ from pydantic import ValidationError
 from byon.audit.events import AuditEvent
 from byon.config.deployment import RoleSpec, ToolSpec
 from byon.domain.principal import Principal
-from byon.policy.tools import authorize_tool, bound_values, visible_tools
+from byon.policy.tools import (
+    authorize_tool,
+    bound_values,
+    masked_columns,
+    resolve_scope,
+    visible_tools,
+)
+from byon.tools.masking import apply_masks
 from byon.tools.registry import ToolRegistry
 from byon.tools.sql_executor import QueryResult, ToolExecutionError
 
@@ -159,12 +166,23 @@ class ToolService:
                 ctx, "tool.failed", name, "allow", exc.reason, {"args": kept}, free_text
             )
             raise ToolFailedError(exc.reason) from None
+        masked = masked_columns(ctx.principal, tool, self._roles)
+        result = apply_masks(result, {c: tool.column_policies[c].mask for c in masked})
         details: dict[str, Any] = {
             "args": kept,
             "row_count": len(result.rows),
             "truncated": result.truncated,
             "duration_ms": round(result.duration_ms, 1),
         }
+        if tool.row_scope:
+            scope = resolve_scope(ctx.principal, tool, self._roles)
+            details["scope"] = (
+                "all"
+                if scope and scope.all_rows
+                else (f"{tool.row_scope.attribute}={scope.value}" if scope else "none")
+            )
+        if masked:
+            details["masked"] = sorted(masked)
         if tool.source == "knowledge":
             # Which chunks reached the model, by ID only (architecture §6.10).
             if "chunk_id" in result.columns:

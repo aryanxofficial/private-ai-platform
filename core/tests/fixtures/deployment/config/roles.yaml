@@ -4,15 +4,25 @@ identity:
     /acme/analysts: [analyst]
     /acme/branch-staff: [branch_staff]
     /acme/admins: [admin]
+    /acme/auditors: [auditor]
+    /acme/region-staff: [region_staff]
   attributes:
     branch_id:
       claim: branch_id
       pattern: "^B[0-9]{2}$"
+    region_id:
+      claim: region_id
+      pattern: "^R[0-9]$"
 roles:
   analyst:
     permissions: [reports:read]
   branch_staff:
     scope_attribute: branch_id
-    permissions: [orders:read, knowledge:read:public, knowledge:read:internal]
+    permissions: [orders:read, orders:read_pii, knowledge:read:public, knowledge:read:internal]
+  auditor:
+    permissions: [orders:read]
+  region_staff:
+    scope_attribute: region_id
+    permissions: [orders:read]
   admin:
     permissions: [knowledge:manage, audit:read]

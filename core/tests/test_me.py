@@ -15,6 +15,7 @@ def test_me_returns_roles_attributes_and_permissions(app_client: Any, bearer: An
         "knowledge:read:internal",
         "knowledge:read:public",
         "orders:read",
+        "orders:read_pii",
     ]
 
 

@@ -37,3 +37,18 @@ tools:
     connection: shop
     answer_mode: llm
     sql: SELECT count(*) AS n FROM sales.v_orders
+  - name: orders.customers
+    description: Customers of the caller's branch, or all branches for unscoped roles.
+    source: sql
+    required_permission: orders:read
+    connection: shop
+    params:
+      name: {type: string, max_length: 40}
+    row_scope: {attribute: branch_id}
+    column_policies:
+      email: {mask: redact, unless_permission: orders:read_pii}
+      phone: {mask: last4, unless_permission: orders:read_pii}
+    sql: |
+      SELECT id, email, phone FROM sales.v_orders
+      WHERE (:scope_all OR branch_id = :scope_value)
+        AND (:name IS NULL OR note = :name)

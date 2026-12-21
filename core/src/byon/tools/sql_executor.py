@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import URL, BigInteger, Boolean, Float, String, bindparam, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.sql.elements import BindParameter
 from sqlalchemy.types import TypeEngine
 
 from byon.config.deployment import ConnectionSpec, ToolSpec
@@ -78,10 +79,16 @@ class SqlExecutor:
         body = tool.sql.strip().rstrip(";")
         # max_rows is a validated int; the extra row tells us the result was cut.
         stmt = text(f"SELECT * FROM ({body}) AS byon_q LIMIT {int(tool.max_rows) + 1}")  # noqa: S608
-        stmt = stmt.bindparams(
-            *[bindparam(n, type_=SQL_TYPES[p.type]) for n, p in tool.params.items()],
-            *[bindparam(n, type_=String()) for n in tool.bound_params],
-        )
+        binds: list[BindParameter[Any]] = [
+            bindparam(n, type_=SQL_TYPES[p.type]) for n, p in tool.params.items()
+        ]
+        binds += [bindparam(n, type_=String()) for n in tool.bound_params]
+        if tool.row_scope:
+            binds += [
+                bindparam(tool.row_scope.all_param, type_=Boolean()),
+                bindparam(tool.row_scope.value_param, type_=String()),
+            ]
+        stmt = stmt.bindparams(*binds)
         started = time.perf_counter()
         try:
             async with self._engine(tool.connection).connect() as conn, conn.begin():

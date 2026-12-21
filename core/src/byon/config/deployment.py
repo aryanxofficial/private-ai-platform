@@ -119,6 +119,28 @@ class Presentation(_Strict):
     caveats: list[Caveat] = Field(default_factory=list, max_length=5)
 
 
+class RowScope(_Strict):
+    """Row-level scope (architecture §6.3), fail-closed by construction.
+
+    The platform binds two parameters the model never sees: ``all_param`` is true only
+    when the caller holds an *unscoped* role granting the tool, and ``value_param`` is the
+    caller's scope attribute. Tool SQL must read ``(:all_param OR col = :value_param)``, so a
+    missing value matches nothing rather than everything.
+    """
+
+    attribute: str
+    all_param: str = Field(default="scope_all", pattern=IDENT_RE)
+    value_param: str = Field(default="scope_value", pattern=IDENT_RE)
+
+
+class ColumnPolicy(_Strict):
+    """Mask a result column unless the caller holds ``unless_permission``. Applied by the
+    platform before rows reach the model, the answer or the UI."""
+
+    mask: Literal["redact", "last4"]
+    unless_permission: str = Field(pattern=PERMISSION_RE.pattern)
+
+
 class BoundParam(_Strict):
     """A parameter the platform fills from the Principal. Never visible to the LLM."""
 
@@ -144,6 +166,8 @@ class ToolSpec(_Strict):
     params: dict[str, ParamSpec] = Field(default_factory=dict)
     required: list[str] = Field(default_factory=list)
     bound_params: dict[str, BoundParam] = Field(default_factory=dict)
+    row_scope: RowScope | None = None
+    column_policies: dict[str, ColumnPolicy] = Field(default_factory=dict)
     sql: str = ""
     max_rows: int = Field(default=50, ge=1, le=200)
     timeout_s: float = Field(default=5.0, gt=0, le=10)
@@ -154,10 +178,15 @@ class ToolSpec(_Strict):
     # "llm": the model summarises the rows (only for tools that need prose).
     answer_mode: Literal["template", "llm"] = "template"
 
+    def platform_params(self) -> list[str]:
+        """Parameters the platform fills; never part of the model-facing schema."""
+        scope = [self.row_scope.all_param, self.row_scope.value_param] if self.row_scope else []
+        return [*self.bound_params, *scope]
+
     @model_validator(mode="after")
     def _params_consistent(self) -> ToolSpec:
-        names = set(self.params) | set(self.bound_params)
-        if len(names) != len(self.params) + len(self.bound_params):
+        names = set(self.params) | set(self.platform_params())
+        if len(names) != len(self.params) + len(self.platform_params()):
             raise ValueError(f"{self.name}: a parameter is both LLM-filled and platform-bound")
         if not set(self.required) <= set(self.params):
             raise ValueError(f"{self.name}: required lists unknown params")
@@ -246,6 +275,21 @@ class DeploymentConfig(_Strict):
             if role.scope_attribute and role.scope_attribute not in self.identity.attributes:
                 raise ValueError(
                     f"role {name}: scope_attribute {role.scope_attribute!r} is not mapped"
+                )
+        attributes = set(self.identity.attributes)
+        for tool in self.tools.values():
+            if tool.source == "sql" and tool.connection not in self.connections:
+                raise ValueError(f"tool {tool.name}: unknown connection {tool.connection!r}")
+            if unknown_collections := set(tool.collections) - set(self.collections):
+                raise ValueError(
+                    f"tool {tool.name}: unknown collections {sorted(unknown_collections)}"
+                )
+            unmapped = {b.attribute for b in tool.bound_params.values()} - attributes
+            if tool.row_scope and tool.row_scope.attribute not in attributes:
+                unmapped.add(tool.row_scope.attribute)
+            if unmapped:
+                raise ValueError(
+                    f"tool {tool.name}: attributes not mapped from tokens {sorted(unmapped)}"
                 )
         return self
 

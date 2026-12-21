@@ -74,7 +74,7 @@ class ToolRegistry:
                 conn = deployment.connections[tool.connection]
                 try:
                     check_tool_sql(
-                        tool.sql, conn.allowed_relations, [*tool.params, *tool.bound_params]
+                        tool.sql, conn.allowed_relations, [*tool.params, *tool.platform_params()]
                     )
                 except UnsafeSqlError as exc:
                     raise DeploymentConfigError(f"tool {name}: {exc}") from exc

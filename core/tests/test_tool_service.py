@@ -50,7 +50,7 @@ def test_visible_tools_follow_permissions(setup: Any) -> None:
     svc, _, _ = setup
     assert [t.name for t in svc.visible(principal("analyst"))] == ["reports.summary"]
     staff = [t.name for t in svc.visible(principal("branch_staff", branch_id="B07"))]
-    assert staff == ["docs.search", "orders.search", "orders.for_my_branch"]
+    assert staff == ["docs.search", "orders.search", "orders.for_my_branch", "orders.customers"]
     # Scoped tool hidden when the scope attribute is missing.
     assert [t.name for t in svc.visible(principal("branch_staff"))] == [
         "docs.search",
