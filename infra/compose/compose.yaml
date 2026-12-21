@@ -122,6 +122,8 @@ services:
       dockerfile: core/Dockerfile
     networks: [core]
     command: ["python", "-m", "byon.audit.purge"]
+    # The image's healthcheck is the API's HTTP probe; this job serves nothing.
+    healthcheck: { disable: true }
     environment:
       BYON_PLATFORM_DB_HOST: postgres
       BYON_PURGE_DB_PASSWORD_FILE: /run/secrets/byon_audit_purge_db_password
