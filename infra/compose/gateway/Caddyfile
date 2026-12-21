@@ -82,7 +82,7 @@ https://localhost:8443 {
 # --- Plain HTTP (127.0.0.1:8080): redirects only, serves nothing -----------------------
 http://:8080 {
 	import redacted_log
-	redir https://localhost:8443{uri} permanent
+	redir https://localhost:8443{uri} 308
 }
 
 # --- Egress: platform -> host Ollama (not published; reachable on the core network) --
