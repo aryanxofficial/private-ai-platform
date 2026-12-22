@@ -255,6 +255,12 @@ def main(argv: list[str] | None = None) -> int:
                 help="1 minute per workload: a smoke test, not a result",
             )
             p.add_argument("--out", type=Path, default=Path("var/bench"))
+    p = sub.add_parser("golden", help="end-to-end golden set against the running stack (M6)")
+    p.add_argument("--cases", type=Path, default=Path("deployments/autosphere/eval/golden.yaml"))
+    p.add_argument("--base-url", default="https://localhost:8443")
+    p.add_argument("--compose", default="docker compose -f infra/compose/compose.yaml")
+    p.add_argument("--model", default="qwen3:4b", help="for the report; the stack's own model runs")
+    p.add_argument("--only", nargs="*", help="case id prefixes, e.g. perm inj")
     p = sub.add_parser("routing", help="planner routing eval against the real model")
     p.add_argument("--cases", type=Path, default=Path("deployments/autosphere/eval/routing.yaml"))
     p.add_argument("--deployment", type=Path, default=Path("deployments/autosphere"))
@@ -267,6 +273,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--output", type=Path, help="also write the report here")
     args = parser.parse_args(argv)
 
+    if args.cmd == "golden":
+        from byon_bench import golden
+
+        return golden.main(args)
     if args.cmd == "routing":
         from byon_bench import routing
 

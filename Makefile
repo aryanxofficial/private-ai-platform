@@ -69,7 +69,7 @@ BENCH_PROFILE ?= benchmarks/profile.m0.yaml
 # Keep the Mac awake during long runs (no-op where caffeinate doesn't exist).
 CAFFEINATE := $(shell command -v caffeinate >/dev/null 2>&1 && echo "caffeinate -i")
 
-.PHONY: bench-up bench-down bench-check bench-quick bench bench-targeted eval-routing
+.PHONY: bench-up bench-down bench-check bench-quick bench bench-targeted eval-routing eval-golden
 
 bench-up:          ## full stack + 400 MB ballast + Postgres on 127.0.0.1:55432
 	$(BENCH_COMPOSE) up -d --build --wait
@@ -89,6 +89,9 @@ bench:             ## full protocol: about 3 hours, unattended
 bench-targeted:    ## ~30 min: qwen3:4b at 4K context, with memory baseline (docs/benchmarks/m0-analysis.md)
 	uv run byon-bench check --profile benchmarks/profile.m0-qwen3-4b-4k.yaml
 	$(CAFFEINATE) uv run byon-bench run --profile benchmarks/profile.m0-qwen3-4b-4k.yaml
+
+eval-golden:       ## ~5-10 min on the Mac: 50 end-to-end questions through the running stack, DoD report
+	uv run byon-bench golden
 
 eval-routing:      ## ~2 min on the Mac: planner routing eval against real Ollama (D18)
 	uv run byon-bench routing
