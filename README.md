@@ -4,7 +4,7 @@ BYON is a reusable AI infrastructure platform that companies deploy inside their
 
 The MVP is demonstrated with **AutoSphere Motors**, a fictional automotive company with **synthetic data only**. AutoSphere-specific configuration, data and services live in `deployments/autosphere/`. The reusable core never imports them.
 
-> **Status:** Milestone 0 (foundations and model benchmark) is in progress. Nothing here is production-ready, and performance numbers are estimates until the M0 benchmark report is published.
+> **Status:** milestones M0–M5 are done and M6 (evaluation and demo) is in progress; see the roadmap below. This is a local MVP on synthetic data. It is not production-ready: the [threat model](docs/security/threat-model.md) lists what a real deployment still needs.
 
 ## Quick start (macOS)
 
@@ -15,7 +15,7 @@ make bootstrap   # generates ./var: local secrets, Keycloak realm with dev users
 ```
 
 ```bash
-make up          # builds and starts postgres, keycloak, api and gateway; waits until healthy
+make up          # builds and starts the stack (gateway, api, keycloak, postgres, MCP + service API); waits until healthy
 ```
 
 Then load the documents (needs Ollama with `nomic-embed-text` on the host):
@@ -36,6 +36,10 @@ The first time, run `make trust-ca` so the browser trusts the gateway's local ce
 | `make down` / `make reset` | Stop the stack / stop it and delete the database volume |
 | `make bench-up`, `make bench` | M0 benchmark; see the [runbook](docs/runbook/m0-benchmark.md) |
 | `make eval-routing` | ~2 min: planner routing eval against the real model (needs Ollama) |
+| `make eval-golden` | 53 end-to-end questions through the stack; writes a definition-of-done report |
+| `make audit-verify` | Recompute the audit hash chain and check it against the signed checkpoints |
+| `make trust-ca` | Trust the gateway's local certificate authority (once per machine) |
+| `make mcp-pins` | Show the live MCP schema pins to review against `mcp_servers.yaml` |
 
 Dev user passwords are generated on each machine by `make bootstrap`: printed once, and stored in `var/keycloak/users.json` (gitignored). Passwords from another machine won't work. To show one:
 
@@ -59,6 +63,10 @@ docs/                    architecture, ADRs, runbooks, benchmark reports
 ## Documents
 - [Architecture (approved baseline)](docs/architecture/architecture.md)
 - [Architecture Decision Records](docs/adr/README.md)
+- [Setup runbook: fresh clone to demo](docs/runbook/setup.md)
+- [Demo script](docs/runbook/demo-script.md)
+- [Adding a new customer](docs/guides/new-customer.md)
+- [Threat model](docs/security/threat-model.md)
 - [M0 benchmark runbook](docs/runbook/m0-benchmark.md)
 
 ## Roadmap
