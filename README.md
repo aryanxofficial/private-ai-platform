@@ -70,5 +70,5 @@ docs/                    architecture, ADRs, runbooks, benchmark reports
 | M2 | Document RAG with citations and collection ACLs | Done except the admin upload endpoint: retrieval, ACLs, canary and injection checks pass with real models |
 | M3 | Fine-grained authorisation (row scopes, column masks) | Done: permission matrix passes on the Mac with real models (114 passed); routing eval scoring fixed for scoped tools |
 | M4 | Service Management via REST + MCP, multi-step questions | Done: on the Mac with qwen3:4b, stack tests 130 passed (1 skipped) and routing eval 37/37 after code checks for named values and question shape ([ADR 0019](docs/adr/0019-mcp-tools-pinned-in-config-through-the-same-gate.md), [ADR 0018 addendum](docs/adr/0018-llm-plans-platform-presents.md)) |
-| M5 | Security hardening and privacy proof | In review: audit hash chain + signed checkpoints, opt-in payload retention, HTTPS via local CA, injection and canary suites, [threat model](docs/security/threat-model.md); Mac run pending |
+| M5 | Security hardening and privacy proof | Done: on the Mac with qwen3:4b, stack tests 153 passed (1 skipped), `make audit-verify` OK (269 events, 15 checkpoints), routing eval 37/37; HTTPS via local CA; [threat model](docs/security/threat-model.md) lists accepted risks (Postgres RLS deferred) |
 | M6 | Evaluation, observability and demo | Planned |
