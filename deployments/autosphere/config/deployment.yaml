@@ -59,6 +59,8 @@ assistant:
       steps: [{tool: inventory.stock_summary, args: {group_by: dealership}}]
     - question: "Where can I find a Summit?"
       steps: [{tool: inventory.vehicle_availability, args: {model_name: Summit}}]
+    - question: "Is the Cascade available in Mumbai?"
+      steps: [{tool: inventory.vehicle_availability, args: {model_name: Cascade, city: Mumbai}}]
     - question: "What is the on-road price of the Caravel?"
       steps: [{tool: inventory.search_vehicles, args: {model_name: Caravel}}]
     - question: "Get the contact details for customer C1102"

@@ -98,6 +98,11 @@ def score(case: dict[str, Any], events: list[dict[str, Any]], oracle: Any = None
         got = len(first["rows"]) if first else 0
         if got != want:
             problems.append(f"{got} rows (expected {want})")
+    if "rows_max" in case:
+        limit = _expected(case["rows_max"], oracle)
+        got = len(first["rows"]) if first else 0
+        if got > limit:
+            problems.append(f"{got} rows (at most {limit} allowed)")
     if "sum" in case:
         col, want = case["sum"]["column"], _expected(case["sum"]["equals"], oracle)
         if first is None or col not in first["columns"]:
@@ -306,6 +311,13 @@ def run(spec: dict[str, Any], stack: Stack) -> list[Result]:
         )
         for p in problems:
             print(f"        -> {p}")
+        if problems:
+            said = [e.get("message", "") for e in events if e["type"] in ("notice", "error")]
+            plan = [e.get("request_id") for e in events if e["type"] == "meta"]
+            print(
+                f"        request {plan[0] if plan else '-'}; notices {said}; "
+                f"answer {result.answer[:120]!r}"
+            )
         results.append(result)
     return results
 

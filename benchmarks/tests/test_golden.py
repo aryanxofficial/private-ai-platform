@@ -16,6 +16,7 @@ CHECKS = {
     "citations",
     "no_citations",
     "rows",
+    "rows_max",
     "sum",
     "filters",
     "notes_contain",
@@ -103,3 +104,9 @@ def test_shipped_golden_set_is_well_formed() -> None:
             assert case["oracle"]["sql"].lstrip().upper().startswith("SELECT")
     cats = {c["category"] for c in spec["cases"]}
     assert cats == {"routing", "facts", "retrieval", "permissions", "injection"}
+
+
+def test_rows_max_is_a_ceiling() -> None:
+    events = [table("crm.leads", ["lead_id"], [["L1"], ["L2"]])]
+    assert score({"rows_max": "oracle"}, events, oracle="2") == []
+    assert score({"rows_max": 1}, events) == ["2 rows (at most 1 allowed)"]

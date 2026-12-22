@@ -81,6 +81,9 @@ def test_policy_question_answered_with_citations(
     assert executed["collections"] == ["policies", "sales_sop"]  # bound by policy
     assert executed["chunk_ids"]
     assert executed["args"] == {"text_args": ["query"]}  # the query itself is only hashed
+    assert not [e for e in events if e["type"] == "error"], events
+    [completed] = audit(psql, events[0]["request_id"], "response.completed")
+    assert "generate" in completed["timings_ms"]
 
 
 def test_restricted_collection_invisible_to_sales(

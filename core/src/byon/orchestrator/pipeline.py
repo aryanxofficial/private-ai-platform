@@ -21,7 +21,7 @@ from byon.audit.events import AuditEvent
 from byon.config.deployment import AssistantSpec, ToolSpec
 from byon.llm.provider import GenerationOptions, LLMProvider, LLMUnavailableError, Message
 from byon.llm.sanitize import sanitize_stream
-from byon.orchestrator.mentions import apply_mentions, apply_reroutes
+from byon.orchestrator.mentions import apply_mentions, apply_reroutes, question_as_search
 from byon.orchestrator.plan import Plan, plan_schema
 from byon.orchestrator.prompts import (
     answer_messages,
@@ -169,6 +169,13 @@ class Orchestrator:
             if fixed := apply_mentions(question, steps, follow_up):
                 await self._audit_event(
                     run, "plan.corrected", reason="named_value", details={"params": fixed}
+                )
+            if searched := question_as_search(question, steps, follow_up):
+                await self._audit_event(
+                    run,
+                    "plan.corrected",
+                    reason="search_uses_question",
+                    details={"tools": searched},
                 )
             # Amounts with an unambiguous direction are placed by code, not the model.
             if corrected := apply_bounded(quantities, steps):
@@ -395,7 +402,8 @@ class Orchestrator:
             async for piece in sanitize_stream(self._llm.stream_chat(messages, options)):
                 run.answer.append(piece)
                 yield {"type": "token", "text": piece}
-            run.add("answer", writing)
+            # Not "answer": that is a content field, refused in audit details (§6.10).
+            run.add("generate", writing)
         except LLMUnavailableError as exc:
             await self._audit_event(run, "llm.unavailable", reason=str(exc))
             yield {

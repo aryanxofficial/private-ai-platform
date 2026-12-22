@@ -54,3 +54,12 @@ by code where the deployment opts in, and every correction is audited as
 Values are never invented: only declared values named in the question are used. Risk:
 `exact` can remove a value the model inferred from a synonym that is not listed as an
 alias; the applied filters are shown with every table, so this is visible to the user.
+
+## Addendum (2026-12-22, M6 golden set): document search uses the question
+In the first golden run, four document questions found nothing although the retrieval
+eval (which searches with the questions themselves) finds all of them. Single questions
+now search with the user's own words instead of the model's rewrite of them; follow-ups
+keep the model's query so it can resolve earlier turns. Audited as `plan.corrected`
+(`search_uses_question`). The same run exposed a bug, not a model issue: a latency stage
+named `answer` is a content field, so the final audit row was refused and the request
+ended with an error after the answer had streamed; renamed to `generate`, with tests.

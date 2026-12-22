@@ -78,6 +78,13 @@ def test_collections_bound_by_policy_not_model(
     assert details["chunk_ids"] == ["c1"]
     assert details["collections"] == ["public", "internal"]
     assert "Returns are accepted" not in json.dumps(services["audit"].rows, default=str)
+    # The whole request completes (regression: a stage named "answer" broke the audit row).
+    assert not [e for e in evs if e["type"] == "error"]
+    done = json.loads(services["audit"].rows[-1]["details"])
+    assert services["audit"].rows[-1]["event_type"] == "response.completed"
+    assert {"plan", "tools", "generate", "first_output"} <= set(done["timings_ms"])
+    # Single question: retrieval uses the user's own words, not the model's rewrite.
+    assert values["query"] == "what is the return rule?"
 
 
 def test_model_cannot_choose_collections(

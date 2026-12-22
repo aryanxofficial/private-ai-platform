@@ -105,3 +105,25 @@ def apply_reroutes(
         step.args = {k: step.args[k] for k in set_args}
         changed.append(f"{tool.name}->{target.name}")
     return changed
+
+
+def question_as_search(
+    question: str, steps: list[tuple[ToolSpec, dict[str, Any]]], follow_up: bool
+) -> list[str]:
+    """Document search uses the user's own question, not the model's rewrite of it.
+
+    Hybrid retrieval is tuned and evaluated on questions as users ask them; a small
+    model's shortened query ("CNG interval") can miss chunks the question finds. Follow-ups
+    keep the model's query, which can resolve "and for EVs?" from earlier turns. A
+    question longer than the parameter allows also keeps the model's query."""
+    if follow_up:
+        return []
+    changed = []
+    for tool, args in steps:
+        spec = tool.params.get("query")
+        if tool.source != "knowledge" or spec is None:
+            continue
+        if len(question) <= (spec.max_length or 200) and args.get("query") != question:
+            args["query"] = question
+            changed.append(tool.name)
+    return changed
