@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 import uuid
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from types import MappingProxyType
 from typing import Any
 
 import httpx
+import structlog
 import yaml
 
 from byon.config.deployment import DeploymentConfig, ToolSpec, load_deployment
@@ -174,6 +176,8 @@ async def run_cases(
 
 
 def main(args: Any) -> int:
+    # The platform's own info logs (chat.completed, ...) would interleave with the report.
+    structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING))
     spec = yaml.safe_load(args.cases.read_text())
     deployment = load_deployment(args.deployment)
     results = asyncio.run(

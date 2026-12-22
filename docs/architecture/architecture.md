@@ -5,6 +5,9 @@
 **Target dev machine:** MacBook Air M5 (base), 16 GB unified memory, 512 GB SSD, fanless
 **Status:** Decisions D1–D16 approved 2026-12-18. All decisions are closed: O3 was resolved as D17 on 2026-12-21 after the targeted M0 run. Delivery constraint: **8 weeks maximum**, at 10–20 h/week of your time, with overnight Claude sessions (§9.1). M0 started 2026-12-18 on explicit go-ahead. Nothing is built or measured yet, so every performance number below is an estimate until Milestone 0 measures it.
 
+**Changes in v1.6 (M6)**
+- Golden set (53 end-to-end cases) and `make eval-golden` with a definition-of-done report; per-stage latency in the audit log; admin views for documents and the redacted audit log; setup runbook, demo script and new-customer guide. Results: [M6 report](../benchmarks/m6-golden-report.md). Planner corrections added in M6 (question as search, clarify → documents) are in the ADR 0018 addenda.
+
 **Changes in v1.5 (M5)**
 - §6.10 implemented: audit hash chain with HMAC-signed checkpoints on a separate volume and `make audit-verify`; the chain hashing lives in `byon.domain` (layering). Opt-in payload retention in `audit_payload` with a DELETE-only purge role and an audited read endpoint.
 - D16 implemented: HTTPS only at `https://localhost:8443` with Caddy's local CA; `http://localhost:8080` redirects. `make trust-ca` trusts the root on macOS.

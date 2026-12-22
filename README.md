@@ -4,7 +4,7 @@ BYON is a reusable AI infrastructure platform that companies deploy inside their
 
 The MVP is demonstrated with **AutoSphere Motors**, a fictional automotive company with **synthetic data only**. AutoSphere-specific configuration, data and services live in `deployments/autosphere/`. The reusable core never imports them.
 
-> **Status:** milestones M0–M5 are done and M6 (evaluation and demo) is in progress; see the roadmap below. This is a local MVP on synthetic data. It is not production-ready: the [threat model](docs/security/threat-model.md) lists what a real deployment still needs.
+> **Status:** milestones M0–M6 are done on the Mac (two manual M6 checks pending); see the roadmap below. This is a local MVP on synthetic data. It is not production-ready: the [threat model](docs/security/threat-model.md) lists what a real deployment still needs.
 
 ## Quick start (macOS)
 
@@ -79,4 +79,4 @@ docs/                    architecture, ADRs, runbooks, benchmark reports
 | M3 | Fine-grained authorisation (row scopes, column masks) | Done: permission matrix passes on the Mac with real models (114 passed); routing eval scoring fixed for scoped tools |
 | M4 | Service Management via REST + MCP, multi-step questions | Done: on the Mac with qwen3:4b, stack tests 130 passed (1 skipped) and routing eval 37/37 after code checks for named values and question shape ([ADR 0019](docs/adr/0019-mcp-tools-pinned-in-config-through-the-same-gate.md), [ADR 0018 addendum](docs/adr/0018-llm-plans-platform-presents.md)) |
 | M5 | Security hardening and privacy proof | Done: on the Mac with qwen3:4b, stack tests 153 passed (1 skipped), `make audit-verify` OK (269 events, 15 checkpoints), routing eval 37/37; HTTPS via local CA; [threat model](docs/security/threat-model.md) lists accepted risks (Postgres RLS deferred) |
-| M6 | Evaluation, observability and demo | Planned |
+| M6 | Evaluation, observability and demo | Done except two manual checks: golden set 53/53 and routing 37/37 on the Mac, p50 first output 1.5 s ([report](docs/benchmarks/m6-golden-report.md)); fresh-clone timing and the Wi-Fi-off demo not yet measured |
