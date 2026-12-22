@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type Me, type Tool } from "./api";
 import { completeLoginIfCallback, login, logout, userManager } from "./auth";
+import { Admin } from "./components/Admin";
 import { Chat } from "./components/Chat";
 import { Identity } from "./components/Identity";
 import { ToolRunner } from "./components/ToolRunner";
@@ -60,6 +61,7 @@ export function App() {
           <Identity me={state.me} onLogout={() => void logout()} />
           <Chat />
           <ToolRunner tools={state.tools} />
+          <Admin permissions={state.me.permissions} />
         </>
       )}
     </main>

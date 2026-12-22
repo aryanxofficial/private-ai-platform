@@ -131,6 +131,21 @@ class FakeAudit:
         return self.payloads.get(event_id)
 
 
+class FakeAdmin:
+    async def documents(self) -> list[dict[str, Any]]:
+        return [
+            {"collection": "public", "doc_ref": "PB-01", "title": "Public doc", "chunk_count": 2}
+        ]
+
+    async def events(
+        self, limit: int, event_type: str | None = None, before: int | None = None
+    ) -> list[dict[str, Any]]:
+        return [{"id": 2, "event_type": event_type or "tool.executed"}][:limit]
+
+    async def chain_head(self) -> dict[str, Any] | None:
+        return {"id": 2, "hash": "ab" * 32}
+
+
 class FakeConversations:
     def __init__(self) -> None:
         self.items: dict[uuid.UUID, Any] = {}
@@ -246,6 +261,7 @@ def services(idp: IdP, fake_audit: FakeAudit, fake_executor: FakeExecutor, llm: 
         "audit": fake_audit,
         "conversations": FakeConversations(),
         "executor": fake_executor,
+        "admin": FakeAdmin(),
     }
 
     @asynccontextmanager
@@ -261,6 +277,7 @@ def services(idp: IdP, fake_audit: FakeAudit, fake_executor: FakeExecutor, llm: 
                 orchestrator=Orchestrator(
                     llm, tools, fake_audit, deployment.assistant, limits_from(settings)
                 ),
+                admin=state["admin"],
             )
 
     state["factory"] = factory

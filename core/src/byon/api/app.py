@@ -9,6 +9,7 @@ import httpx
 from fastapi import FastAPI
 
 import byon
+from byon.api.admin import router as admin_router
 from byon.api.audit import router as audit_router
 from byon.api.chat import router as chat_router
 from byon.api.conversations import router as conversations_router
@@ -87,4 +88,5 @@ def create_app(
     app.include_router(tools_router)
     app.include_router(chat_router)
     app.include_router(audit_router)
+    app.include_router(admin_router)
     return app

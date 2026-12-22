@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Tool } from "../api";
+import { Admin } from "./Admin";
 import { HISTORY_TURNS, historyPayload } from "./Chat";
 import { DataTable } from "./DataTable";
 import { buildArgs } from "./ToolRunner";
@@ -77,5 +78,12 @@ describe("historyPayload", () => {
     const payload = historyPayload(turns);
     expect(payload).toHaveLength(HISTORY_TURNS);
     expect(payload[0]).toEqual({ role: "user", text: "t4" });
+  });
+});
+
+describe("Admin", () => {
+  it("renders nothing for roles without admin permissions", () => {
+    const { container } = render(<Admin permissions={["inventory:read"]} />);
+    expect(container.innerHTML).toBe("");
   });
 });

@@ -33,6 +33,7 @@ from byon.llm.embeddings import OllamaEmbedder
 from byon.llm.ollama import OllamaProvider
 from byon.llm.provider import check_model_allowed
 from byon.orchestrator.pipeline import ChatLimits, Orchestrator
+from byon.storage.admin import AdminReader
 from byon.storage.conversations import Conversation, ConversationStore
 from byon.storage.db import platform_engine
 from byon.storage.users import UserDirectory, sync_roles
@@ -72,6 +73,8 @@ class Platform:
     conversations: Conversations
     tools: ToolService
     orchestrator: Orchestrator
+    admin: AdminReader | None = None
+    checkpoints: CheckpointStore | None = None
 
 
 PlatformFactory = Callable[[Settings, DeploymentConfig], AbstractAsyncContextManager[Platform]]
@@ -239,6 +242,8 @@ async def build_platform(
                         deployment.assistant,
                         limits_from(settings),
                     ),
+                    admin=AdminReader(engine),
+                    checkpoints=store,
                 )
             finally:
                 for task in [*background, *([verifier] if verifier else [])]:
