@@ -19,7 +19,8 @@ async function signIn(page, username) {
   await page.fill("#password", users[username]);
   await page.click("#kc-login");
   await page.waitForURL(`${BASE}/`);
-  await page.getByText(username, { exact: true }).waitFor();
+  // first(): the admin panel can also list the user name in audit rows.
+  await page.getByText(username, { exact: true }).first().waitFor();
 }
 
 function check(condition, message) {
