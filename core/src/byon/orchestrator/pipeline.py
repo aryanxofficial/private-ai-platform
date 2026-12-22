@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+import structlog
 from pydantic import ValidationError
 
 from byon.audit.events import AuditEvent
@@ -48,6 +49,9 @@ class AuditSink(Protocol):
     async def record(self, *events: AuditEvent) -> None: ...
 
 
+log = structlog.get_logger("byon.chat")
+
+
 @dataclass(frozen=True, slots=True)
 class ChatLimits:
     num_ctx: int = 4096
@@ -62,6 +66,14 @@ class _Run:
     steps_ok: int = 0
     steps_refused: int = 0
     answer: list[str] = field(default_factory=list)
+    # Per-stage latency (M6): milliseconds since start or spent in each stage.
+    timings: dict[str, float] = field(default_factory=dict)
+
+    def since_start(self) -> float:
+        return (time.perf_counter() - self.started) * 1000
+
+    def add(self, stage: str, since: float) -> None:
+        self.timings[stage] = self.timings.get(stage, 0.0) + (time.perf_counter() - since) * 1000
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +191,14 @@ class Orchestrator:
         self, ctx: ToolContext, message: str, history: Sequence[Mapping[str, Any]]
     ) -> AsyncIterator[Event]:
         run = _Run(ctx)
+        async for event in self._handle(run, ctx, message, history):
+            if event["type"] in ("token", "table", "notice") and "first_output" not in run.timings:
+                run.timings["first_output"] = run.since_start()
+            yield event
+
+    async def _handle(
+        self, run: _Run, ctx: ToolContext, message: str, history: Sequence[Mapping[str, Any]]
+    ) -> AsyncIterator[Event]:
         question = message.strip()
         if not question or len(question) > MAX_MESSAGE_CHARS:
             raise GuardrailError("message must be 1-2000 characters")
@@ -219,6 +239,7 @@ class Orchestrator:
             }
             yield {"type": "done"}
             return
+        planning = time.perf_counter()
         try:
             result = await self._plan(
                 run,
@@ -229,6 +250,7 @@ class Orchestrator:
                 {t.name for t in visible},
                 follow_up=bool(turns),
             )
+            run.add("plan", planning)
         except LLMUnavailableError as exc:
             await self._audit_event(run, "llm.unavailable", reason=str(exc))
             yield {"type": "error", "message": UNAVAILABLE}
@@ -275,8 +297,10 @@ class Orchestrator:
         document_chunks: list[dict[str, Any]] = []
         sentences: list[str] = []
         for step in plan.steps:
+            running = time.perf_counter()
             try:
                 rows = await self._tools.invoke(step.tool, step.args, ctx)
+                run.add("tools", running)
             except ToolDeniedError:
                 run.steps_refused += 1
                 yield {
@@ -366,10 +390,12 @@ class Orchestrator:
             }
             return
         options = GenerationOptions(self._limits.num_ctx, self._limits.answer_max_tokens)
+        writing = time.perf_counter()
         try:
             async for piece in sanitize_stream(self._llm.stream_chat(messages, options)):
                 run.answer.append(piece)
                 yield {"type": "token", "text": piece}
+            run.add("answer", writing)
         except LLMUnavailableError as exc:
             await self._audit_event(run, "llm.unavailable", reason=str(exc))
             yield {
@@ -378,6 +404,12 @@ class Orchestrator:
             }
 
     async def _finish(self, run: _Run, outcome: str) -> None:
+        log.info(
+            "chat.completed",
+            outcome=outcome,
+            duration_ms=round(run.since_start()),
+            timings_ms={k: round(v) for k, v in run.timings.items()},
+        )
         await self._audit_event(
             run,
             "response.completed",
@@ -385,8 +417,9 @@ class Orchestrator:
             details={
                 "steps_ok": run.steps_ok,
                 "steps_refused": run.steps_refused,
-                "duration_ms": round((time.perf_counter() - run.started) * 1000),
+                "duration_ms": round(run.since_start()),
                 "answer_chars": sum(len(p) for p in run.answer),
+                "timings_ms": {k: round(v) for k, v in run.timings.items()},
             },
             content="".join(run.answer) or None,
         )

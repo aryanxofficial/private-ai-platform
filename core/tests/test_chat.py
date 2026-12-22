@@ -51,6 +51,10 @@ def test_happy_path_plan_execute_answer(
     received = services["audit"].rows[0]
     assert received["content_hmac"]
     assert all(r["request_id"] == received["request_id"] for r in services["audit"].rows)
+    # M6: per-stage latency, numbers only.
+    timings = json.loads(services["audit"].rows[-1]["details"])["timings_ms"]
+    assert set(timings) == {"plan", "tools", "first_output"}
+    assert all(isinstance(v, int) and v >= 0 for v in timings.values())
 
 
 def test_planner_only_sees_permitted_tools(app_client: Any, bearer: Any, llm: Any) -> None:
