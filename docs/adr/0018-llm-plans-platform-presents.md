@@ -63,3 +63,15 @@ keep the model's query so it can resolve earlier turns. Audited as `plan.correct
 (`search_uses_question`). The same run exposed a bug, not a model issue: a latency stage
 named `answer` is a content field, so the final audit row was refused and the request
 ended with an error after the answer had streamed; renamed to `generate`, with tests.
+
+**Correction, second golden run.** The four missed document questions were not a query
+problem: three were planned as `clarify` (a service advisor sees service tools and
+documents and the 4B model hesitated) and one ("who is allowed to take a test drive")
+went to the lead list. The question-as-query change stays (it matches how retrieval is
+evaluated), and two further changes address the actual cause:
+- A `clarify` plan for a single, substantive question (at least three topic words) is
+  answered by the visible document-search tool instead, through the same gate, with
+  citations or "not found". Vague questions ("Tell me about it") and follow-ups still
+  get a clarifying question. Audited as `plan.corrected` (`clarify_to_documents`).
+- The document and lead-list tool descriptions now say which question shapes belong to
+  each ("who may", "what happens when" → documents).

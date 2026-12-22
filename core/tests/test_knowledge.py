@@ -116,3 +116,47 @@ def test_role_without_collections_cannot_see_the_tool(
         c.post("/v1/chat", json={"message": "x"}, headers=bearer(groups=["/acme/analysts"]))
     plan_call = next(x for x in llm.calls if x["kind"] == "plan")
     assert "docs.search" not in plan_call["messages"][0]["content"]
+
+
+def test_substantive_clarify_is_answered_from_documents(
+    app_client: Any, bearer: Any, llm: Any, services: Any
+) -> None:
+    llm.plan("clarify")
+    llm.answers.append("Returns are accepted within 7 days [HB-1 §2. Returns].")
+    question = "What happens when a customer returns a damaged product?"
+    with app_client() as c:
+        evs = events(c.post("/v1/chat", json={"message": question}, headers=bearer()))
+    [(name, values)] = services["executor"].calls
+    assert name == "docs.search"
+    assert values["query"] == question
+    assert any(e["type"] == "citation" for e in evs)
+    corrected = [r for r in services["audit"].rows if r["event_type"] == "plan.corrected"]
+    assert [r["reason"] for r in corrected] == ["clarify_to_documents"]
+
+
+@pytest.mark.parametrize("question", ["Tell me about it", "What about the other one?"])
+def test_vague_clarify_still_asks(
+    app_client: Any, bearer: Any, llm: Any, services: Any, question: str
+) -> None:
+    llm.plan("clarify")
+    with app_client() as c:
+        evs = events(c.post("/v1/chat", json={"message": question}, headers=bearer()))
+    assert services["executor"].calls == []
+    assert [e["type"] for e in evs] == ["meta", "token", "done"]
+
+
+def test_follow_up_clarify_still_asks(
+    app_client: Any, bearer: Any, llm: Any, services: Any
+) -> None:
+    llm.plan("clarify")
+    history = [{"role": "user", "text": "orders"}, {"role": "assistant", "text": "2 orders match."}]
+    with app_client() as c:
+        c.post(
+            "/v1/chat",
+            json={
+                "message": "And what happens with damaged returned products?",
+                "history": history,
+            },
+            headers=bearer(),
+        )
+    assert services["executor"].calls == []

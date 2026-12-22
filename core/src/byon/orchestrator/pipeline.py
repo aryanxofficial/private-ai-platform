@@ -21,8 +21,13 @@ from byon.audit.events import AuditEvent
 from byon.config.deployment import AssistantSpec, ToolSpec
 from byon.llm.provider import GenerationOptions, LLMProvider, LLMUnavailableError, Message
 from byon.llm.sanitize import sanitize_stream
-from byon.orchestrator.mentions import apply_mentions, apply_reroutes, question_as_search
-from byon.orchestrator.plan import Plan, plan_schema
+from byon.orchestrator.mentions import (
+    apply_mentions,
+    apply_reroutes,
+    document_fallback,
+    question_as_search,
+)
+from byon.orchestrator.plan import Plan, Step, plan_schema
 from byon.orchestrator.prompts import (
     answer_messages,
     conservative_tokens,
@@ -290,6 +295,18 @@ class Orchestrator:
             await self._finish(run, outcome="out_of_scope")
             yield {"type": "done"}
             return
+        if (
+            plan.outcome == "clarify"
+            and not turns
+            and (search := document_fallback(question, visible))
+        ):
+            # A substantive question the planner couldn't place: look in the documents
+            # (same gate, caller's collections, cited answer or "not found") rather than
+            # ask the user to rephrase. Vague or follow-up questions still get a question.
+            await self._audit_event(
+                run, "plan.corrected", reason="clarify_to_documents", details={"tools": [search]}
+            )
+            plan = Plan(outcome="tools", steps=[Step(tool=search, args={"query": question})])
         if plan.outcome == "clarify":
             text = (
                 plan.clarification or "Could you say a little more about what you need?"

@@ -79,8 +79,9 @@ tools:
 
   - name: crm.search_leads
     description: >-
-      List sales leads, newest first, filtered by stage, the model the customer is
-      interested in, or the lead source. Use for "which leads" or "show leads".
+      List sales leads (prospective buyers), newest first, filtered by stage, the model the
+      customer is interested in, or the lead source. Use for "which leads" or "show
+      leads", not for rules about test drives.
     reroute: {when: ["how many", "number of", "count"], to: crm.lead_pipeline}
     source: sql
     required_permission: crm:read

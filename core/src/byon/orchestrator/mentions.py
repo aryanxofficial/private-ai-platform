@@ -127,3 +127,52 @@ def question_as_search(
             args["query"] = question
             changed.append(tool.name)
     return changed
+
+
+# Common words that carry no topic; a question needs three other words of four or more
+# letters before a "clarify" plan is replaced by a document search.
+_FILLER = frozenset(
+    {
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "about",
+        "show",
+        "tell",
+        "give",
+        "this",
+        "that",
+        "these",
+        "those",
+        "with",
+        "from",
+        "have",
+        "does",
+        "there",
+        "their",
+        "other",
+        "please",
+        "could",
+        "would",
+        "should",
+        "just",
+        "like",
+        "more",
+        "some",
+    }
+)
+
+
+def document_fallback(question: str, visible: list[ToolSpec]) -> str | None:
+    """The visible document-search tool to try for a substantive question the planner
+    wanted to clarify, or None (no such tool, question too vague or too long)."""
+    words = [w for w in re.findall(r"[a-zA-Z]{4,}", question.lower()) if w not in _FILLER]
+    if len(set(words)) < 3:
+        return None
+    for tool in visible:
+        spec = tool.params.get("query")
+        if tool.source == "knowledge" and spec and len(question) <= (spec.max_length or 200):
+            return tool.name
+    return None
