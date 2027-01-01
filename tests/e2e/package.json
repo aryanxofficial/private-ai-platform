@@ -1,0 +1,7 @@
+{
+  "name": "byon-e2e",
+  "private": true,
+  "description": "Browser end-to-end checks against the running stack",
+  "scripts": { "test": "node login.cjs" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

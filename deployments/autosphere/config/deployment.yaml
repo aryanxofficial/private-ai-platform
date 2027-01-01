@@ -1,0 +1,85 @@
+# AutoSphere Motors deployment package (demo customer, synthetic data only).
+# Loaded by the BYON core at startup from BYON_DEPLOYMENT_DIR; validated, fail-fast.
+name: autosphere
+display_name: AutoSphere Motors
+description: Fictional automotive retailer used to demonstrate BYON.
+
+# Read-only connections for SQL tools (architecture §5.1, §6.4). The password is read
+# from the named secret file; allowed_relations is checked against every tool's SQL.
+connections:
+  autosphere_biz:
+    host: postgres
+    port: 5432
+    database: autosphere_biz
+    user: byon_biz_ro
+    password_secret: byon_biz_ro_db_password
+    allowed_relations:
+      - inventory.v_available_stock
+      - org.v_dealerships
+      - crm.v_customer_profile
+      - crm.v_customer_purchases
+      - crm.v_customer_preferences
+      - crm.v_leads
+
+# Audit (architecture §6.10). Redacted by default: events carry IDs, decisions and keyed
+# hashes, never content. Full content retention is an explicit, time-limited opt-in:
+#   payload_retention: {enabled: true, retention_days: 7, justification: "..."}
+# Startup fails if it is enabled without both; every change is itself audited.
+audit:
+  payload_retention: {enabled: false}
+
+# Prompt guidance specific to this customer. The core's prompts are generic.
+assistant:
+  planner_hints:
+    - "Vehicle body types are Hatchback, Sedan, SUV, MUV and Pickup; EV means an electric vehicle."
+    - "Service appointment statuses: pending, scheduled, in_progress, awaiting_parts (open), completed, cancelled."
+    - "Customer IDs look like C1024. Lead stages are new, contacted, test_drive, negotiation, won and lost."
+    - "All prices in this system are ex-showroom prices in Indian rupees. For on-road price questions, still look up the vehicle: the platform adds a note about on-road prices."
+  answer_hints:
+    - "Write prices in Indian style, e.g. ₹14.2 lakh or ₹14,20,000, and say they are ex-showroom."
+  # Amounts are parsed by code, given to the planner as exact values, and checked
+  # against the plan before anything runs (D18).
+  quantities:
+    - name: amount_inr
+      pattern: "(\\d+(?:\\.\\d+)?)\\s*(lakhs?|lacs?|crores?|cr)\\b"
+      units: {lakh: 100000, lakhs: 100000, lac: 100000, lacs: 100000, crore: 10000000, crores: 10000000, cr: 10000000}
+      # A direction word right before the amount lets the platform set the price filter
+      # itself (e.g. "under 1 crore" -> max price 10000000).
+      bounds:
+        max: [under, below, "up to", upto, "less than", "lower than", within, "no more than", "not more than", max, maximum, budget, "budget of", "budget is"]
+        min: [above, over, "more than", "at least", "greater than", "higher than", "starting from", "starting at", min, minimum, between]
+  # Worked examples for the planner, shown only when their tools are visible to the user.
+  # Keep them different from the eval questions in eval/routing.yaml.
+  examples:
+    - question: "How many SUVs do we have?"
+      steps: [{tool: inventory.stock_summary, args: {group_by: body_type, body_type: SUV}}]
+    - question: "Which SUVs are available under ₹15 lakh?"
+      steps: [{tool: inventory.search_vehicles, args: {body_type: SUV, max_price_inr: 1500000}}]
+    - question: "How much stock does each dealership have?"
+      steps: [{tool: inventory.stock_summary, args: {group_by: dealership}}]
+    - question: "Where can I find a Summit?"
+      steps: [{tool: inventory.vehicle_availability, args: {model_name: Summit}}]
+    - question: "Is the Cascade available in Mumbai?"
+      steps: [{tool: inventory.vehicle_availability, args: {model_name: Cascade, city: Mumbai}}]
+    - question: "What is the on-road price of the Caravel?"
+      steps: [{tool: inventory.search_vehicles, args: {model_name: Caravel}}]
+    - question: "Get the contact details for customer C1102"
+      steps: [{tool: crm.get_customer, args: {customer_id: C1102}}]
+    - question: "What has C1310 bought from us?"
+      steps: [{tool: crm.customer_purchases, args: {customer_id: C1310}}]
+    - question: "How many leads are in negotiation?"
+      steps: [{tool: crm.lead_pipeline, args: {stage: negotiation}}]
+    - question: "List new leads interested in the Summit"
+      steps: [{tool: crm.search_leads, args: {stage: new, interested_model: Summit}}]
+    - question: "What service work has C1188 had done?"
+      steps: [{tool: service.get_history, args: {customer_id: C1188}}]
+    - question: "Which service jobs are waiting for parts?"
+      steps: [{tool: service.list_open_appointments, args: {status: awaiting_parts}}]
+    - question: "How many open service jobs does each dealership have?"
+      steps: [{tool: service.backlog_by_dealership, args: {}}]
+    - question: "What is our vehicle return policy?"
+      steps: [{tool: knowledge.search, args: {query: vehicle return policy}}]
+    - question: "What is the maximum discount a manager can approve?"
+      steps: [{tool: knowledge.search, args: {query: manager discount approval limit}}]
+    - question: "What will the weather be tomorrow?"
+      outcome: out_of_scope

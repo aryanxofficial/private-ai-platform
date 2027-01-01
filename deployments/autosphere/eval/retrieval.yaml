@@ -1,0 +1,17 @@
+# Retrieval eval (M2): each question must surface the listed document in the top 5
+# results for a dealership manager (who can read every collection). Run with
+# `make test-integration`: against the real embedding model on the Mac, and against the
+# fake bag-of-words embedder in CI.
+cases:
+  - {question: "What is our vehicle return policy?", doc: SP-04}
+  - {question: "How many days does a customer have to return a new car?", doc: SP-04}
+  - {question: "Is a cracked windscreen covered under warranty?", doc: WP-01}
+  - {question: "How long is the EV battery warranty?", doc: WP-01}
+  - {question: "Can a customer cancel an extended warranty plan?", doc: WP-03}
+  - {question: "How should a service complaint be handled?", doc: SD-07}
+  - {question: "How often should a CNG vehicle be serviced?", doc: SM-02}
+  - {question: "What discount can a sales consultant approve?", doc: SP-09}
+  - {question: "What happens when a part is on back-order?", doc: SP-08}
+  - {question: "What does roadside assistance cover?", doc: CC-04}
+  - {question: "Who can take a test drive?", doc: SS-03}
+  - {question: "Which documents does a customer get at vehicle delivery?", doc: SS-06}

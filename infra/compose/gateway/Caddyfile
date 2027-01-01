@@ -1,0 +1,121 @@
+# BYON gateway: the single ingress and the single controlled egress (architecture §6.9).
+{
+	admin off
+	# Certificates only for the explicit https site below, from Caddy's own local CA
+	# (D16). Our own :8080 site does the HTTP -> HTTPS redirect.
+	auto_https disable_redirects
+	# The CA root is exported with `make trust-ca`; Caddy must not try to install it.
+	skip_install_trust
+	# Everything not handled by a site's access log (notably proxy error logs, which
+	# carry the full request) goes through the same redaction as the access logs.
+	log default {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				request>uri regexp \?.*$ ?[redacted]
+			}
+		}
+	}
+	servers {
+		# No proxies sit in front of the gateway; ignore client-supplied forwarding headers.
+		trusted_proxies static 127.0.0.1/32
+	}
+}
+
+# Access logs record method, URI path, status and latency only: no headers, and the
+# query string is masked because it can carry user content or OAuth codes (§6.10).
+(redacted_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				resp_headers delete
+				request>uri regexp \?.*$ ?[redacted]
+			}
+		}
+	}
+}
+
+# --- Ingress: browser -> platform, HTTPS only (published on 127.0.0.1:8443) --------
+https://localhost:8443 {
+	tls internal
+	import redacted_log
+	request_body {
+		max_size 5MB
+	}
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		# No HSTS: on localhost it would pin every local dev port to HTTPS in the browser.
+	}
+
+	handle_path /api/* {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /auth/* {
+		reverse_proxy keycloak:8080
+	}
+
+	# The SPA. Strict CSP: only our own scripts, styles and API; no remote images,
+	# frames or form targets, so injected output has nowhere to send data (§6.7).
+	handle {
+		root * /srv/web
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		@not_asset not path /assets/*
+		header @not_asset Cache-Control "no-store"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# --- Plain HTTP (127.0.0.1:8080): redirects only, serves nothing -----------------------
+http://:8080 {
+	import redacted_log
+	redir https://localhost:8443{uri} 308
+}
+
+# --- Egress: platform -> host Ollama (not published; reachable on the core network) --
+# Only inference and read-only metadata endpoints pass. Model management endpoints
+# (/api/pull, /api/push, /api/create, /api/copy, /api/delete) and everything else are
+# refused, so the platform cannot download, upload or alter models.
+:11434 {
+	import redacted_log
+	request_body {
+		max_size 2MB
+	}
+
+	@inference {
+		method POST
+		path /api/chat /api/embed /api/show
+	}
+	@metadata {
+		method GET
+		path /api/version /api/tags
+	}
+
+	handle @inference {
+		reverse_proxy host.docker.internal:11434 {
+			header_up Host localhost:11434
+			flush_interval -1
+		}
+	}
+	handle @metadata {
+		reverse_proxy host.docker.internal:11434 {
+			header_up Host localhost:11434
+		}
+	}
+	handle {
+		respond "forbidden by BYON gateway egress policy" 403
+	}
+}

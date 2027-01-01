@@ -1,0 +1,18 @@
+# Approved MCP servers (architecture §6.5, ADR 0019). Only the remote tools listed here can
+# be used, and only through the platform tools declared in tools/*.yaml (which carry the
+# descriptions the model sees, the permissions, row scopes and presentation).
+#
+# Each pin is the SHA-256 of the remote tool's name and input schema. If the server starts
+# advertising something else, the platform disables that tool (and audits it) until a
+# reviewer checks the change and updates the pin here. To see the live values:
+#   make mcp-pins
+mcp_servers:
+  autosphere_service:
+    url: http://mcp-service:8200/mcp
+    token_secret: mcp_service_token
+    timeout_s: 5
+    max_response_bytes: 262144
+    tools:
+      get_service_history: "sha256:9d085bf50e9f5604f984c90ce1e1adea459dbea9a4901f124856f7f280a2442c"
+      list_open_appointments: "sha256:f00325dcdf22e6d56303ca383b6f56782710923c77d4c0092a8c98f73a6bf832"
+      service_backlog: "sha256:2e58804ce2dc36fa7d8535ea18273236a9efa14413592489bf639215ef7e1929"

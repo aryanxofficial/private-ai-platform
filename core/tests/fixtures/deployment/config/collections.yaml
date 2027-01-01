@@ -1,0 +1,4 @@
+collections:
+  public: {description: Public handbook}
+  internal: {description: Internal procedures}
+  secret: {description: Restricted notes, classification: restricted}

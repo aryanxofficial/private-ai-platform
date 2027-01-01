@@ -1,0 +1,275 @@
+# BYON local stack (architecture §8.2). Start with `make up` from the repo root.
+# Ollama is NOT here: it runs natively on the macOS host for Metal GPU access (ADR 0002).
+name: byon
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+networks:
+  edge: {}                 # normal bridge: only the gateway is attached
+  core:
+    internal: true         # no route outside Docker
+  autosphere:
+    internal: true
+
+volumes:
+  pgdata: {}
+  # Signed audit-chain checkpoints, kept outside the database (architecture §6.10).
+  audit_checkpoints: {}
+  caddy_data: {}
+
+secrets:
+  postgres_superuser_password: { file: ../../var/secrets/postgres_superuser_password }
+  byon_migrator_db_password: { file: ../../var/secrets/byon_migrator_db_password }
+  byon_app_db_password: { file: ../../var/secrets/byon_app_db_password }
+  byon_biz_ro_db_password: { file: ../../var/secrets/byon_biz_ro_db_password }
+  autosphere_service_db_password: { file: ../../var/secrets/autosphere_service_db_password }
+  keycloak_admin_password: { file: ../../var/secrets/keycloak_admin_password }
+  audit_hmac_key: { file: ../../var/secrets/audit_hmac_key }
+  audit_checkpoint_key: { file: ../../var/secrets/audit_checkpoint_key }
+  byon_audit_purge_db_password: { file: ../../var/secrets/byon_audit_purge_db_password }
+  mcp_service_token: { file: ../../var/secrets/mcp_service_token }
+  service_api_token: { file: ../../var/secrets/service_api_token }
+
+services:
+  gateway:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: infra/compose/gateway/Dockerfile
+    image: byon/gateway:dev
+    networks: [edge, core]
+    ports:
+      - "127.0.0.1:8443:8443"   # HTTPS ingress, loopback only (D16)
+      - "127.0.0.1:8080:8080"   # redirects to HTTPS, serves nothing else
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs: [/config]
+    volumes:
+      # Caddy's local CA and certificates: kept, so a trusted root stays trusted.
+      - caddy_data:/data
+    mem_limit: 128m
+    depends_on:
+      api: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+
+  api:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: core/Dockerfile
+    image: byon/api:dev
+    networks: [core]
+    environment:
+      BYON_ENV: dev
+      BYON_DEPLOYMENT_DIR: /app/deployment
+      BYON_PLATFORM_DB_HOST: postgres
+      BYON_PLATFORM_DB_PASSWORD_FILE: /run/secrets/byon_app_db_password
+      BYON_AUDIT_HMAC_KEY_FILE: /run/secrets/audit_hmac_key
+      BYON_AUDIT_CHECKPOINT_KEY_FILE: /run/secrets/audit_checkpoint_key
+      BYON_AUDIT_CHECKPOINT_PATH: /var/lib/byon/audit-checkpoints/checkpoints.jsonl
+      BYON_AUDIT_CHECKPOINT_INTERVAL_S: "10"
+      BYON_ENABLE_TOOL_API: "true"   # dev only: direct tool calls through the same policy gate
+      BYON_OIDC_ISSUER: https://localhost:8443/auth/realms/byon-dev
+      BYON_OIDC_INTERNAL_BASE_URL: http://keycloak:8080/auth/realms/byon-dev
+      BYON_OIDC_JWKS_URL: http://keycloak:8080/auth/realms/byon-dev/protocol/openid-connect/certs
+      # byon-e2e exists only in the dev realm, for automated tests (architecture §6.2).
+      BYON_OIDC_ALLOWED_CLIENTS: byon-web,byon-e2e
+      BYON_OLLAMA_BASE_URL: http://gateway:11434
+      # Proposed D17 (docs/benchmarks/m0-analysis.md); allowlist refuses anything else.
+      BYON_LLM_CHAT_MODEL: qwen3:4b
+      BYON_LLM_ALLOWED_MODELS: qwen3:4b,qwen3:8b
+      BYON_LLM_NUM_CTX: "4096"
+    secrets:
+      [byon_app_db_password, audit_hmac_key, audit_checkpoint_key, byon_biz_ro_db_password, mcp_service_token]
+    volumes:
+      - ../../deployments/autosphere:/app/deployment:ro
+      - audit_checkpoints:/var/lib/byon/audit-checkpoints
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mcp-service: { condition: service_healthy }
+
+  # One-shot: applies platform schema migrations as byon_migrator, then exits.
+  # The API never holds the migrator's credentials.
+  migrate:
+    image: byon/api:dev
+    build:
+      context: ../..
+      dockerfile: core/Dockerfile
+    networks: [core]
+    command: ["python", "-m", "byon.storage.migrate"]
+    environment:
+      BYON_PLATFORM_DB_HOST: postgres
+      BYON_MIGRATOR_DB_PASSWORD_FILE: /run/secrets/byon_migrator_db_password
+    secrets: [byon_migrator_db_password]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # Deletes expired audit payloads daily (only if retention is enabled are there any).
+  # Its database role can only DELETE expired rows from audit_payload (§6.10).
+  audit-purge:
+    <<: *hardening
+    image: byon/api:dev
+    build:
+      context: ../..
+      dockerfile: core/Dockerfile
+    networks: [core]
+    command: ["python", "-m", "byon.audit.purge"]
+    # The image's healthcheck is the API's HTTP probe; this job serves nothing.
+    healthcheck: { disable: true }
+    environment:
+      BYON_PLATFORM_DB_HOST: postgres
+      BYON_PURGE_DB_PASSWORD_FILE: /run/secrets/byon_audit_purge_db_password
+    secrets: [byon_audit_purge_db_password]
+    cap_drop: [ALL]
+    read_only: true
+    mem_limit: 128m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  postgres:
+    <<: *hardening
+    image: pgvector/pgvector:0.8.1-pg17
+    networks: [core, autosphere]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
+    command:
+      - postgres
+      # Redaction (architecture §6.10): no statement text or bind values in DB logs.
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
+      - -c
+      - log_min_duration_statement=-1
+      # Error DETAIL/CONTEXT lines can quote row values ("Failing row contains ..."):
+      # terse keeps only the error message itself.
+      - -c
+      - log_error_verbosity=terse
+    secrets:
+      - postgres_superuser_password
+      - byon_migrator_db_password
+      - byon_app_db_password
+      - byon_biz_ro_db_password
+      - autosphere_service_db_password
+      - byon_audit_purge_db_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+      - ../../deployments/autosphere/db:/autosphere-db:ro
+      - ../../var/seed:/seed:ro
+    healthcheck:
+      # TCP check on purpose (during initdb the server listens only on the socket), plus
+      # the marker written by the last init script: a failed init never turns healthy.
+      test: ["CMD-SHELL", "test -f /var/lib/postgresql/data/byon-init-complete && pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+
+  keycloak:
+    <<: *hardening
+    image: keycloak/keycloak:26.5
+    networks: [core]
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >-
+        export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/keycloak_admin_password)" &&
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      # Pin the public URL so tokens always carry this issuer, whichever network
+      # the request came from (architecture §6.2).
+      KC_HOSTNAME: https://localhost:8443/auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+    secrets: [keycloak_admin_password]
+    volumes:
+      # Dev-file store, no volume: the realm is re-imported when the container is recreated.
+      - ../../var/keycloak/byon-dev-realm.json:/opt/keycloak/data/import/byon-dev-realm.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /auth/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    mem_limit: 1g
+
+  # --- AutoSphere-side systems (simulated customer software, ADR 0019) -----------------
+  # The Service API is reachable only on the internal autosphere network. The MCP server
+  # is the single bridge between the platform (core) and that network. Neither has egress.
+  service-api:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: deployments/autosphere/Dockerfile
+    image: autosphere/services:dev
+    networks: [autosphere]
+    command: ["uvicorn", "--factory", "autosphere.services.service_api:create_app",
+              "--host", "0.0.0.0", "--port", "8100", "--no-access-log", "--no-server-header"]
+    environment:
+      SERVICE_DB_HOST: postgres
+      SERVICE_DB_PASSWORD_FILE: /run/secrets/autosphere_service_db_password
+      SERVICE_API_TOKEN_FILE: /run/secrets/service_api_token
+    secrets: [autosphere_service_db_password, service_api_token]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 160m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/healthz', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  mcp-service:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: deployments/autosphere/Dockerfile
+    image: autosphere/services:dev
+    networks: [core, autosphere]
+    command: ["uvicorn", "--factory", "autosphere.services.mcp_server:create_app",
+              "--host", "0.0.0.0", "--port", "8200", "--no-access-log", "--no-server-header"]
+    environment:
+      SERVICE_API_URL: http://service-api:8100
+      SERVICE_API_TOKEN_FILE: /run/secrets/service_api_token
+      MCP_TOKEN_FILE: /run/secrets/mcp_service_token
+      MCP_ALLOWED_HOSTS: mcp-service:8200
+    secrets: [service_api_token, mcp_service_token]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 160m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8200/healthz', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      service-api: { condition: service_healthy }

@@ -1,0 +1,12 @@
+tools:
+  - name: docs.search
+    description: Search the handbook and procedures.
+    source: knowledge
+    required_permission: knowledge:read
+    collections: [public, internal, secret]
+    params: {query: {type: string, max_length: 200}}
+    answer_mode: llm
+    presentation:
+      title: Sources
+      summary: "{row_count} sections."
+      empty: "Not found in your documents."

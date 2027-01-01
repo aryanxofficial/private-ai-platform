@@ -1,0 +1,50 @@
+# Targeted M0 validation (about 30 minutes): the leading candidate at a 4K context.
+# Re-checks what the full run left open: memory attribution (baseline + largest
+# programs), TTFT with a RAG context that fits 4K, and the mixed workload (fixed).
+# See docs/benchmarks/m0-analysis.md for why.
+ollama_url: http://127.0.0.1:11434
+
+chat_models:
+  - name: qwen3:4b
+    think: false
+
+embed_models:
+  - nomic-embed-text    # embedding throughput was a tie; this one is smaller
+
+num_ctx: 4096
+temperature: 0
+# RAG context budget for a 4K window: ~2,000 tokens of chunks + system prompt +
+# question + up to 300 answer tokens.
+large_context_tokens: 2000
+
+minutes:
+  planning: 5       # routing quality was already measured over 15 min at 8K
+  synthesis: 10     # long enough to see throttling on the fanless Air
+  mixed: 5
+  embedding: 0      # skipped: measured in the full run
+baseline_minutes: 3
+quick_minutes: 1
+warmup_minutes: 1
+sample_interval_s: 5
+
+database:
+  host: 127.0.0.1
+  port: 55432
+  dbname: autosphere_biz
+  user: byon_biz_ro
+  password_file: var/secrets/byon_biz_ro_db_password
+
+load_profile:
+  container_runtime: OrbStack (VM memory limit set to 4 GB)
+  stack: postgres + keycloak + gateway + api + 400 MB ballast (future services)
+  browser: one browser with at most 5 tabs (the app UI and a docs page)
+  ide: VS Code (or Cursor) open on this repository
+  other: everything else quit (see the runbook's targeted-run section)
+  power: plugged in
+
+criteria:
+  min_valid_plan_rate: 0.90
+  min_correct_tool_rate: 0.85
+  max_synthesis_ttft_p50_s: 6.0
+  min_gen_tok_s_after_soak: 12.0
+  max_swap_growth_mb: 256
